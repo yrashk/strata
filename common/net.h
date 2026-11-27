@@ -38,6 +38,18 @@
  *               strata-emu -N udp:9002:127.0.0.1:9001 ...
  *             Needs no privileges; nothing here ever blocks (the socket is
  *             polled by net_host_poll).
+ *   -N lan[:HOST[:PORT]][,name=NAME][,room=ROOM][,token=T][,ip=N][,nostart]
+ *             a member of a switch (tools/strata-switch.c, default
+ *             127.0.0.1:8766): any number of machines on one link, each
+ *             10.0.0.n (the switch's number, given to the guest as STATUS's
+ *             host number), NAME.lan for each. The hello is said here, before
+ *             the machine runs (2 s at most); if nothing answers at a loopback
+ *             HOST, the switch is started (strata-switch next to this program,
+ *             else on the PATH; it exits a minute after its last member; its log is
+ *             $TMPDIR/strata-switch-PORT.log), unless
+ *             nostart. ip=N asks for a number. Keep-alives every 15 s; when the
+ *             switch has been silent for 40 s the hello is said again (with
+ *             the same number), so a restarted switch takes the machine back.
  *
  * Transmit: the device hands each byte of a transfer that starts at the TX
  * port to net_tx_put(i, b) and calls net_tx_done(n) after the last one; the
@@ -62,12 +74,14 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
 #include "netnat.h"                             /* (the browser uses its virtual connections) */
 
-enum { NET_NONE, NET_LOOP, NET_UDP, NET_PEER, NET_NAT, NET_WEB };
+enum { NET_NONE, NET_LOOP, NET_UDP, NET_PEER, NET_NAT, NET_WEB, NET_LAN };
 static int net_mode = NET_NONE;
 static bool net_nodns;                          /* -N peer,nodns: the peer's names only */
 static unsigned net_hint;                       /* STATUS bits 31..26: a host number the link suggests (0: none) */
@@ -140,6 +154,175 @@ static uint32_t net_drops;                      /* packets lost: queue full, or 
 static uint8_t net_txb[NET_MTU];                /* the packet being transmitted */
 static uint64_t net_txn;                        /* its bytes so far */
 
+#ifndef __EMSCRIPTEN__
+/* -N lan: a member of tools/strata-switch.c (the protocol is in its header). */
+static const char *net_argv0;                   /* (the simulator's argv[0]: strata-switch is looked for next to it) */
+static uint8_t net_lan_hello[200];
+static unsigned net_lan_hello_len;
+static uint64_t net_lan_heard, net_lan_said;    /* ms: last message from the switch, last keep-alive or hello sent */
+static char net_lan_name[40];
+static inline uint64_t net_ms(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
+}
+static inline void net_lan_bye(void) {
+  if (net_mode == NET_LAN && net_fd >= 0) { uint8_t b[2] = {0, 'B'}; (void)!send(net_fd, b, 2, 0); }
+}
+/* The switch's answer to the hello, within ms milliseconds: 1 welcome, -1
+ * refused, 0 nothing. */
+static inline int net_lan_wait(unsigned ms, unsigned every) {
+  uint64_t end = net_ms() + ms, next = 0;
+  uint8_t b[4096];
+  for (;;) {
+    uint64_t now = net_ms();
+    if (now >= end) return 0;
+    if (now >= next) { (void)!send(net_fd, net_lan_hello, net_lan_hello_len, 0); next = now + every; }
+    struct pollfd q = {net_fd, POLLIN, 0};
+    poll(&q, 1, (int)(every < 50 ? every : 50));
+    ssize_t n = recv(net_fd, b, sizeof b, 0);
+    if (n < 2 || b[0] != 0) continue;               /* (nothing; refused by the host: no switch yet) */
+    if (b[1] == 'E') { fprintf(stderr, "-N lan: the switch refused: %.*s\n", (int)(n - 2), (char *)b + 2); return -1; }
+    if (b[1] == 'A' && n >= 5 && b[2] == 1 && n >= 5 + b[4]) {
+      net_hint = b[3];
+      snprintf(net_lan_name, sizeof net_lan_name, "%.*s", (int)b[4], (char *)b + 5);
+      net_lan_heard = net_lan_said = net_ms();
+      return 1;
+    }
+  }
+}
+/* Starts strata-switch on addr:port, detached (it outlives this machine and
+ * exits a minute after its last member has left). */
+static inline void net_lan_start(const char *addr, unsigned port) {
+  char exe[1024] = "strata-switch", ps[16];
+  int c = socket(AF_INET, SOCK_STREAM, 0);          /* a switch already listening (only slow to answer)? */
+  struct sockaddr_in sa;
+  memset(&sa, 0, sizeof sa);
+  sa.sin_family = AF_INET;
+  sa.sin_port = htons((uint16_t)port);
+  inet_pton(AF_INET, addr, &sa.sin_addr);
+  bool there = c >= 0 && connect(c, (struct sockaddr *)&sa, sizeof sa) == 0;
+  if (c >= 0) close(c);
+  if (there) return;
+  if (net_argv0 && strchr(net_argv0, '/')) {
+    snprintf(exe, sizeof exe, "%s", net_argv0);
+    snprintf(strrchr(exe, '/') + 1, sizeof exe - (size_t)(strrchr(exe, '/') + 1 - exe), "strata-switch");
+  }
+  snprintf(ps, sizeof ps, "%u", port);
+  char logf[1100];                                  /* its log: who joined and left, or why it could not start */
+  const char *td = getenv("TMPDIR");
+  snprintf(logf, sizeof logf, "%s/strata-switch-%u.log", td && *td ? td : "/tmp", port);
+  pid_t p = fork();
+  if (p < 0) return;
+  if (p == 0) {                                     /* (twice: no zombie, no terminal) */
+    setsid();
+    if (fork()) _exit(0);
+    int nul = open("/dev/null", O_RDWR), lf = open(logf, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); }
+    dup2(lf >= 0 ? lf : nul, 2);
+    if (net_fd >= 0) close(net_fd);
+    char *av[] = {exe, (char *)"-a", (char *)addr, (char *)"-p", ps, (char *)"-x", (char *)"60", NULL};
+    if (strchr(exe, '/')) execv(exe, av);
+    execvp("strata-switch", av);
+    _exit(127);
+  }
+  waitpid(p, NULL, 0);
+  fprintf(stderr, "-N lan: started a switch on %s:%u (%s; its log: %s)\n", addr, port, exe, logf);
+}
+static inline bool net_lan_bad(void) {
+  fprintf(stderr, "bad -N lan[:HOST[:PORT]][,name=NAME][,room=ROOM][,token=T][,ip=N][,nostart]\n");
+  return false;
+}
+static inline bool net_lan_open(const char *spec) {
+  char host[256] = "127.0.0.1", name[64] = "", room[80] = "", tok[80] = "";
+  unsigned port = 8766, want = 0;
+  bool start = true;
+  const char *o = strchr(spec, ',');
+  size_t hl = o ? (size_t)(o - spec) : strlen(spec);
+  if (hl > 0) {                                     /* :HOST[:PORT] */
+    char hp[300];
+    if (spec[0] != ':' || hl - 1 >= sizeof hp) return net_lan_bad();
+    memcpy(hp, spec + 1, hl - 1);
+    hp[hl - 1] = 0;
+    char *c = strrchr(hp, ':');
+    if (c) { *c = 0; port = (unsigned)atoi(c + 1); }
+    if (hp[0]) snprintf(host, sizeof host, "%s", hp);
+    if (!port || port > 65535) return net_lan_bad();
+  }
+  for (; o; o = strchr(o + 1, ',')) {
+    const char *v = o + 1, *e = strchr(v, ',');
+    int l = e ? (int)(e - v) : (int)strlen(v);
+    if (!strncmp(v, "name=", 5)) snprintf(name, sizeof name, "%.*s", l - 5, v + 5);
+    else if (!strncmp(v, "room=", 5)) snprintf(room, sizeof room, "%.*s", l - 5, v + 5);
+    else if (!strncmp(v, "token=", 6)) snprintf(tok, sizeof tok, "%.*s", l - 6, v + 6);
+    else if (!strncmp(v, "ip=", 3)) { want = (unsigned)atoi(v + 3); if (!want || want > 60) return net_lan_bad(); }
+    else if (l == 7 && !strncmp(v, "nostart", 7)) start = false;
+    else return net_lan_bad();
+  }
+  struct addrinfo hints, *res;
+  memset(&hints, 0, sizeof hints);
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_DGRAM;
+  char ps[16];
+  snprintf(ps, sizeof ps, "%u", port);
+  if (getaddrinfo(host, ps, &hints, &res) || !res) { fprintf(stderr, "-N lan: cannot resolve %s\n", host); return false; }
+  uint32_t ip = ntohl(((struct sockaddr_in *)res->ai_addr)->sin_addr.s_addr);
+  net_fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (net_fd < 0 || connect(net_fd, res->ai_addr, res->ai_addrlen)) { perror("-N lan"); freeaddrinfo(res); return false; }
+  freeaddrinfo(res);
+  fcntl(net_fd, F_SETFL, fcntl(net_fd, F_GETFL) | O_NONBLOCK);
+  uint8_t *h = net_lan_hello;
+  unsigned k = 0;
+  h[k++] = 0; h[k++] = 'H'; h[k++] = 1; h[k++] = (uint8_t)want;
+  const char *f[3] = {room, name, tok};
+  for (int i = 0; i < 3; i++) { size_t l = strlen(f[i]); if (l > 60) l = 60; h[k++] = (uint8_t)l; memcpy(h + k, f[i], l); k += (unsigned)l; }
+  net_lan_hello_len = k;
+  int r = net_lan_wait(start && (ip >> 24) == 127 ? 600 : 2000, 250);
+  if (r == 0 && start && (ip >> 24) == 127) {
+    char a[32];
+    snprintf(a, sizeof a, "%u.%u.%u.%u", ip >> 24, ip >> 16 & 255, ip >> 8 & 255, ip & 255);
+    net_lan_start(a, port);
+    r = net_lan_wait(5000, 20);                      /* (often: it is starting now) */
+  }
+  if (r <= 0) {
+    if (r == 0) fprintf(stderr, "-N lan: no switch answers at %s:%u%s\n", host, port, start ? "" : " (nostart)");
+    return false;
+  }
+  net_lan_hello[3] = (uint8_t)net_hint;             /* (said again later: ask for the same number) */
+  net_mode = NET_LAN;
+  atexit(net_lan_bye);
+  fprintf(stderr, "-N lan: %s, 10.0.0.%u, on the switch at %s:%u%s%s\n", net_lan_name, net_hint, host, port, room[0] ? ", room " : "", room);
+  return true;
+}
+/* The switch's messages: packets to the guest; keep-alives both ways; the
+ * hello again when the switch has gone quiet. */
+static inline void net_lan_poll(void) {
+  uint8_t b[4096];
+  for (;;) {
+    ssize_t n = recv(net_fd, b, sizeof b, 0);
+    if (n < 0) break;
+    if (n == 0) continue;
+    if (b[0] == 0) {
+      net_lan_heard = net_ms();
+      if (n >= 2 && b[1] == 'E') fprintf(stderr, "-N lan: the switch says: %.*s\n", (int)(n - 2), (char *)b + 2);
+      continue;
+    }
+    if (n > (ssize_t)NET_MTU) { net_drops++; continue; }
+    net_lan_heard = net_ms();
+    net_rx_push(b, (unsigned)n);
+  }
+  uint64_t now = net_ms();
+  if (now - net_lan_heard > 40000u && now - net_lan_said > 5000u) {
+    (void)!send(net_fd, net_lan_hello, net_lan_hello_len, 0);   /* (its welcome is taken above: an 'A') */
+    net_lan_said = now;
+  } else if (now - net_lan_said > 15000u) {
+    uint8_t k[2] = {0, 'K'};
+    (void)!send(net_fd, k, 2, 0);
+    net_lan_said = now;
+  }
+}
+#endif
+
 /* Parses -N MODE and opens what it needs; false (with a message) if it cannot. */
 static inline bool net_host_open(const char *mode) {
   if (!strcmp(mode, "none")) { net_mode = NET_NONE; return true; }
@@ -168,6 +351,7 @@ static inline bool net_host_open(const char *mode) {
   }
 #endif
 #ifndef __EMSCRIPTEN__
+  if (!strncmp(mode, "lan", 3) && (mode[3] == 0 || mode[3] == ':' || mode[3] == ',')) return net_lan_open(mode + 3);
   if (!strncmp(mode, "udp:", 4)) {
     char host[256];
     unsigned lport, rport;
@@ -203,7 +387,7 @@ static inline bool net_host_open(const char *mode) {
     return true;
   }
 #endif
-  fprintf(stderr, "bad -N (none, loop, peer[,nodns], nat[,fwd=H:G...] or udp:LPORT:HOST:RPORT)\n");
+  fprintf(stderr, "bad -N (none, loop, peer[,nodns], nat[,fwd=H:G...], udp:LPORT:HOST:RPORT or lan[:HOST[:PORT]][,...])\n");
   return false;
 }
 
@@ -375,7 +559,7 @@ static inline void net_tx_done(uint64_t n) {
   else if (net_mode == NET_WEB) EM_ASM({ if (Module.webNetTx) Module.webNetTx($0, $1); }, net_txb, (unsigned)n);
 #endif
 #ifndef __EMSCRIPTEN__
-  else if (net_mode == NET_UDP) (void)!send(net_fd, net_txb, (size_t)n, 0);
+  else if (net_mode == NET_UDP || net_mode == NET_LAN) (void)!send(net_fd, net_txb, (size_t)n, 0);
 #endif
 }
 
@@ -383,6 +567,7 @@ static inline void net_tx_done(uint64_t n) {
 static inline void net_host_poll(void) {
 #ifndef __EMSCRIPTEN__
   if (net_mode == NET_NAT || (net_mode == NET_PEER && !net_nodns)) { nat_poll(); return; }
+  if (net_mode == NET_LAN) { net_lan_poll(); return; }
   if (net_mode != NET_UDP) return;
   uint8_t b[NET_MTU + 1];
   for (;;) {
@@ -399,7 +584,7 @@ static inline bool net_live(void) {
 #ifdef __EMSCRIPTEN__
   if (net_mode == NET_WEB || (net_mode == NET_PEER && !net_nodns)) return true; /* the page may bring one */
 #endif
-  return net_mode == NET_UDP || net_mode == NET_NAT || (net_mode == NET_PEER && !net_nodns);
+  return net_mode == NET_UDP || net_mode == NET_LAN || net_mode == NET_NAT || (net_mode == NET_PEER && !net_nodns);
 }
 
 static inline int net_rx_count(void) { return net_qcnt; }

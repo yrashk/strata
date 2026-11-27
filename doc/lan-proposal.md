@@ -1,7 +1,8 @@
 # Many StrataOS machines on one network: survey and plan
 
-Status: a proposal, of which step 1 of the plan is built: the switch
-(`tools/strata-switch.c`, test `lan-switch`). Nothing else under "Design" or
+Status: a proposal, of which steps 1 and 2 of the plan are built: the switch
+(`tools/strata-switch.c`, test `lan-switch`) and the simulators' `-N lan`
+with `tools/lan.sh` (tests `lan`, `lan-rtl`). Nothing else under "Design" or
 "Plan" is implemented yet. The survey describes the tree at commit 6b5059d
 (2026-11-27).
 
@@ -250,6 +251,15 @@ test) and lands on its own.
    a machine restarted gets its address back, `SETIP` to another's address
    is not heard, a connection to an absent address is refused at once.
    *Test `lan-rtl`* (full): an emulator and the RTL simulator on one LAN.
+   *Done (2026-11-27)*, with these differences: a machine with no `name=`
+   is named by the switch (`m3`), not after the host; `ip=N` and `nostart`
+   are options too, and `lan.sh` gives alpha, beta, ... the numbers 1, 2, ...
+   so they do not depend on who starts first. The started switch logs to
+   `$TMPDIR/strata-switch-PORT.log`. The test checks a machine taking its
+   number back and a refused connection; the spoofing check stays in
+   `lan-switch` (StrataOS has no command that changes its address). The RTL
+   machine runs with `-T virtual` (in real time its timer swamps it), and
+   its script has no `sleep` (a virtual second is about 100 real ones).
 3. **Multi-guest NAT** in `netnat.h` and the uplink in the switch.
    *Test `lan-nat`* (mid): two guests at once through the uplink to
    `tools/net-echo.py`, DNS through it, `fwd=` to a named guest; `test-net`

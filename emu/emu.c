@@ -2137,7 +2137,8 @@ static int round_idle(void) {
   "  -z N        window scale (default 1)\n"                                                         \
   "  -r WxH      framebuffer size (default 1280x800; width a multiple of 8, 320x200..2560x1600)\n"   \
   "  -H          when every core has halted, keep the window open until it is closed\n"         \
-  "  -N MODE     network: none (default), loop, peer, udp:LPORT:HOST:RPORT (common/net.h)\n" \
+  "  -N MODE     network: none (default), loop, peer, nat, udp:LPORT:HOST:RPORT, lan[:HOST[:PORT]][,name=N]\n" \
+  "              (a switch's LAN: tools/strata-switch.c; common/net.h has them all)\n" \
   "  -a          the machine has the sound device (common/sound.h); it plays through the host's\n" \
   "              audio when there is a window\n"                                                  \
   "  -A FILE     the same, and what it plays is written to FILE as a WAV at exit\n"               \
@@ -2234,6 +2235,9 @@ int main(int argc, char **argv) {
       if (scale < 1 || scale > 8) { fprintf(stderr, "bad scale (1..8)\n"); return 2; }
     } else if (!strcmp(argv[i], "-H")) hold = true;
     else if (!strcmp(argv[i], "-N") && more) {
+#ifndef __EMSCRIPTEN__
+      net_argv0 = argv[0];
+#endif
       if (!net_host_open(argv[++i])) return 2;
     } else if (!strcmp(argv[i], "-a")) snd_opt = true;
     else if (!strcmp(argv[i], "--no-pmap")) pmap_present = false;

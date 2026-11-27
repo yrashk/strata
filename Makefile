@@ -92,6 +92,8 @@ IMAGES  := $(patsubst examples/%.s,$(BUILD)/examples/%.stx,$(EXAMPLES))
 PROGS   := $(patsubst examples/%.s,$(BUILD)/prog/%,$(EXAMPLES))
 EMU     := $(BUILD)/strata-emu -c $(NCORES)
 
+
+.PHONY: lan
 .PHONY: all examples test-small test-ls test-nostream test-ls1p clean lint run run-emu boot boot-net boot-ws boot-wdoom boot-demo boot-rtl boot-rtl-demo os fpga-images manual
 
 all: $(BUILD)/sasm $(BUILD)/strata-emu $(BUILD)/strata-rtl $(BUILD)/netrelay $(BUILD)/strata-switch $(BUILD)/strata-dbg
@@ -713,6 +715,12 @@ boot: $(BUILD)/strata-emu os
 	@$(BOOT_EMU) $(BOOT_NET) -d $(BUILD)/disk-run.img $(BUILD)/bootrom.stx
 
 boot-net: boot
+
+# a LAN of N StrataOS machines on a switch (tools/lan.sh: tmux windows, disks
+# kept in build/lan/): make lan [N=3] [RTL=1] [WIN=1] [FRESH=1]
+N ?= 3
+lan: all os
+	@tools/lan.sh -n $(N) -c $(NCORES) $(if $(RTL),-r) $(if $(WIN),-w) $(if $(FRESH),-f)
 
 boot-ws: $(BUILD)/strata-emu $(BUILD)/bootrom.stx $(BUILD)/disk-ws.img
 	@cp $(BUILD)/disk-ws.img $(BUILD)/disk-run.img

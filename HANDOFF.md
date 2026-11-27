@@ -468,8 +468,14 @@ simulators over UDP, pages over WebSocket), each then 10.0.0.n, with names
 machines and rooms across the Internet. Step 1 is built:
 `build/strata-switch` (`tools/strata-switch.c`, its header says what it
 does), checked by `lan-switch` (fast: `tools/test-lan-switch.py` plays
-members against it and compares with `tools/test-lan-switch.out`). Nothing
-joins it yet: `-N lan` in the simulators is step 2.
+members against it and compares with `tools/test-lan-switch.out`). Step 2:
+`-N lan[:HOST[:PORT]][,name=N][,ip=N][,room=R][,token=T][,nostart]` in both
+simulators (`common/net.h`): the hello is said before the machine runs, so
+StrataOS's `net` takes 10.0.0.n from STATUS with no change to the OS; with no
+switch at a loopback address the simulator starts one (it exits a minute
+after its last member). `make lan N=3` (`tools/lan.sh`) runs alpha, beta,
+gamma, ... in tmux windows with disks kept in `build/lan/`. Tests `lan`
+(mid: three emulators) and `lan-rtl` (full: the emulator and the RTL).
 
 ## Open work
 

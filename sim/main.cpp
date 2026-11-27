@@ -254,6 +254,9 @@ int main(int argc, char **argv) {
       scale = atoi(argv[++i]);
       if (scale < 1 || scale > 8) usage();
     } else if (!strcmp(argv[i], "-N") && more) {
+#ifndef __EMSCRIPTEN__
+      net_argv0 = argv[0];
+#endif
       if (!net_host_open(argv[++i])) return 2;
     } else if (!strcmp(argv[i], "-H")) {
       hold = true;

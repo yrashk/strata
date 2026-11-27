@@ -56,6 +56,8 @@ t store        mid  build-main "emu os stdb" "tools/test-store.sh $OS"
 t files        fast "build-main build-test-disks" "emu stdb" 'tools/test-files.sh $B/bootrom.stx $B/files-test/disk.img'
 t net          mid  build-main "emu os" "tools/test-net.sh $OS"
 t lan-switch   fast build-main "\$B/strata-switch tools/strata-switch.c common/wskey.h tools/test-lan-switch.out" 'python3 tools/test-lan-switch.py $B/strata-switch'
+t lan          mid  build-main "emu os \$B/strata-switch common/net.h" "tools/test-lan.sh $OS"
+t lan-rtl      full build-main "emu rtl os \$B/strata-switch common/net.h" "tools/test-lan.sh -r $OS"
 t http         mid  "build-main build-test-disks" "emu" 'tools/test-http.sh $B/bootrom.stx $B/http-test/disk.img'
 t ws           mid  build-main "emu os" "tools/test-ws.sh $OS"
 t wdoom        mid  build-main "emu os" "tools/test-wdoom.sh $OS"
