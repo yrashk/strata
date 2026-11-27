@@ -94,13 +94,19 @@ EMU     := $(BUILD)/strata-emu -c $(NCORES)
 
 .PHONY: all examples test-small test-ls test-nostream test-ls1p clean lint run run-emu boot boot-net boot-ws boot-wdoom boot-demo boot-rtl boot-rtl-demo os fpga-images manual
 
-all: $(BUILD)/sasm $(BUILD)/strata-emu $(BUILD)/strata-rtl $(BUILD)/netrelay $(BUILD)/strata-dbg
+all: $(BUILD)/sasm $(BUILD)/strata-emu $(BUILD)/strata-rtl $(BUILD)/netrelay $(BUILD)/strata-switch $(BUILD)/strata-dbg
 
 # the browser's relay to the real network (the play page's "relay" mode): the
 # simulators' user-mode NAT behind a small WebSocket server
-$(BUILD)/netrelay: tools/netrelay.c common/netnat.h
+$(BUILD)/netrelay: tools/netrelay.c common/netnat.h common/wskey.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ tools/netrelay.c
+
+# the switch: a network of many machines, simulators (UDP) and pages
+# (WebSocket); doc/lan-proposal.md
+$(BUILD)/strata-switch: tools/strata-switch.c common/wskey.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ tools/strata-switch.c
 
 # the text debugger (dbg/): a front-end of strata-emu's debug engine (emu/debug.c)
 $(BUILD)/strata-dbg: dbg/strata-dbg.c common/json.h

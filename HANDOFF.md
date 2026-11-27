@@ -460,6 +460,17 @@ language and its limits; `DESIGN.md` has the engine and how memory works.
   - The clause store is never reclaimed, so `iso.txt` runs the vectors in
     groups, each in a fresh `stralog`.
 
+## Many machines on one network (started 2026-11-27)
+
+`doc/lan-proposal.md` is the plan: a switch that machines join (desktop
+simulators over UDP, pages over WebSocket), each then 10.0.0.n, with names
+(`NAME.lan`), and later a NAT shared by all, the play page's several
+machines and rooms across the Internet. Step 1 is built:
+`build/strata-switch` (`tools/strata-switch.c`, its header says what it
+does), checked by `lan-switch` (fast: `tools/test-lan-switch.py` plays
+members against it and compares with `tools/test-lan-switch.out`). Nothing
+joins it yet: `-N lan` in the simulators is step 2.
+
 ## Open work
 
 **Waiting on a decision**

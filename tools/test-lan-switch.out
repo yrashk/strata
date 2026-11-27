@@ -1,0 +1,68 @@
+-- hello, names, numbers
+alpha: welcome: alpha, 10.0.0.1
+beta: websocket handshake ok
+beta: welcome: beta, 10.0.0.2
+gamma: welcome: beta-2, 10.0.0.3
+alpha sees: 1 alpha, 2 beta, 3 beta-2
+beta sees: 1 alpha, 2 beta, 3 beta-2
+-- packets between members
+beta gets: icmp 10.0.0.1 -> 10.0.0.2 type 8 seq 1
+alpha gets: icmp 10.0.0.2 -> 10.0.0.1 type 8 seq 2
+gamma gets: udp 10.0.0.1:5000 -> 10.0.0.3:7 b'hello gamma'
+beta gets the 1428-byte packet whole: True
+-- a spoofed source
+gamma gets: nothing
+-- broadcast
+alpha gets: udp 10.0.0.2:7000 -> 10.0.0.255:7 b'to all'
+gamma gets: udp 10.0.0.2:7000 -> 10.0.0.255:7 b'to all'
+beta gets: nothing
+alpha gets: udp 10.0.0.2:7000 -> 255.255.255.255:7 b'to all again'
+gamma gets: udp 10.0.0.2:7000 -> 255.255.255.255:7 b'to all again'
+-- names
+alpha asks beta.lan (type 1): dns 8.8.8.8 -> 10.0.0.1 id 0x4242 rcode 0 answers 1 A 10.0.0.2
+alpha asks BETA (type 1): dns 8.8.8.8 -> 10.0.0.1 id 0x4242 rcode 0 answers 1 A 10.0.0.2
+alpha asks beta-2.lan (type 1): dns 8.8.8.8 -> 10.0.0.1 id 0x4242 rcode 0 answers 1 A 10.0.0.3
+alpha asks self.lan (type 1): dns 8.8.8.8 -> 10.0.0.1 id 0x4242 rcode 0 answers 1 A 10.0.0.1
+alpha asks switch.lan (type 1): dns 8.8.8.8 -> 10.0.0.1 id 0x4242 rcode 0 answers 1 A 10.0.0.62
+alpha asks beta.lan (type 28): dns 8.8.8.8 -> 10.0.0.1 id 0x4242 rcode 0 answers 0
+alpha asks nobody.lan (type 1): dns 8.8.8.8 -> 10.0.0.1 id 0x4242 rcode 3 answers 0
+alpha asks example.com (type 1): dns 8.8.8.8 -> 10.0.0.1 id 0x4242 rcode 5 answers 0
+gamma asks self.lan of 1.1.1.1: dns 1.1.1.1 -> 10.0.0.3 id 0x4242 rcode 0 answers 1 A 10.0.0.3
+-- the switch itself, absent addresses
+alpha pings the switch: icmp 10.0.0.62 -> 10.0.0.1 type 0 seq 3
+alpha connects to 10.0.0.40:80: tcp 10.0.0.40:80 -> 10.0.0.1:49152 seq 0 ack 1001 flags 0x14
+alpha connects to 93.184.216.34:443: tcp 93.184.216.34:443 -> 10.0.0.1:49153 seq 0 ack 8 flags 0x14
+alpha sends a datagram to 10.0.0.40: nothing
+alpha pings itself through the switch: nothing
+-- keep-alive, bye, a number kept for its name
+alpha keep-alive answered: True
+alpha sees: 1 alpha, 2 beta
+delta: welcome: delta, 10.0.0.4
+gamma again: welcome: beta-2, 10.0.0.3
+epsilon: welcome: epsilon, 10.0.0.10
+zeta: welcome: zeta, 10.0.0.5
+unnamed: welcome: m6, 10.0.0.6
+alpha sees: 1 alpha, 2 beta, 3 beta-2, 4 delta, 5 zeta, 6 m6, 10 epsilon
+-- the hello again (a lost welcome)
+delta: welcome: delta, 10.0.0.4
+-- rooms
+red: welcome: alpha, 10.0.0.1
+red pings 10.0.0.2 (nobody in its room): nothing
+beta gets: nothing
+red asks beta.lan: dns 8.8.8.8 -> 10.0.0.1 id 0x4242 rcode 3 answers 0
+red sees: 1 alpha
+-- refused
+wrong token: refused: a wrong token
+version 2: refused: this switch speaks version 1
+plain HTTP gets: HTTP/1.1 426 Upgrade Required
+alpha gets a packet from a stranger: nothing
+-- a member gone silent (another switch: -i 1 -k 1)
+watcher: welcome: watcher, 10.0.0.1
+sleeper: welcome: sleeper, 10.0.0.2
+watcher sees: 1 watcher, 2 sleeper
+watcher sees: 1 watcher
+newcomer: welcome: newcomer, 10.0.0.2
+-- the rate limit (another switch: -r 5)
+fast: welcome: fast, 10.0.0.1
+slow: welcome: slow, 10.0.0.2
+slow gets 5 or 6 of a burst of 20
