@@ -31,7 +31,7 @@
  *   MOD+R          start the focused machine again once it has halted
  *   MOD+Q          quit (the machines' runs end; their disks stay)
  *
- *   -n N      machines (1..24, default 4)
+ *   -n N      machines (1..60, default 4; alpha .. omega, then m25 .. m60)
  *   -u        the switch's NAT uplink (strata-switch -n), when this starts it
  *   -r        the first machine is the RTL simulator (-T virtual: slow)
  *   -f        fresh disks
@@ -85,8 +85,9 @@
 #include "../common/wlan.h"
 #include "wlan-font.h" /* (generated: os/lib/font/gen_font.py --c) */
 
-#define MAXM 24
-static const char *names[MAXM] = {"alpha", "beta",  "gamma",   "delta", "epsilon", "zeta", "eta",     "theta",
+#define MAXM 60                /* the switch's numbers in a room (SW_HOSTS) */
+#define NGREEK 24
+static const char *names[NGREEK] = {"alpha", "beta",  "gamma",   "delta", "epsilon", "zeta", "eta",     "theta",
                                   "iota",  "kappa", "lambda",  "mu",    "nu",      "xi",   "omicron", "pi",
                                   "rho",   "sigma", "tau",     "upsilon", "phi",   "chi",  "psi",     "omega"};
 
@@ -1045,7 +1046,12 @@ int main(int argc, char **argv) {
   start_switch();
   for (int i = 0; i < nm; i++) {
     Mach *k = &m[i];
-    k->name = names[i];
+    if (i < NGREEK) k->name = names[i];
+    else {                                              /* after omega: m25 .. m60 */
+      static char more[MAXM][8];
+      snprintf(more[i], sizeof more[i], "m%d", i + 1);
+      k->name = more[i];
+    }
     k->n = i + 1;
     k->rtl = rtl0 && i == 0;
     snprintf(k->img, sizeof k->img, "%s/%s.img", dir, k->name);

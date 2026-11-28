@@ -9,7 +9,7 @@
 # without it, the command lines are printed, one per terminal.
 #
 #   tools/lan.sh [-n N] [-u] [-r] [-w] [-f | -k] [-p PORT] [-c CORES]
-#     -n N     machines (default 3, at most 24)
+#     -n N     machines (default 3, at most 60: alpha .. omega, then m25 .. m60)
 #     -u       the switch's NAT uplink: the machines reach the real network
 #              (10.0.2.2 is this computer; only when this starts the switch)
 #     -r       the first machine is the RTL simulator (slow: about half a
@@ -45,12 +45,13 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ "$n" -ge 1 ] && [ "$n" -le 24 ] || { echo "lan.sh: -n is 1..24" >&2; exit 2; }
+[ "$n" -ge 1 ] && [ "$n" -le 60 ] || { echo "lan.sh: -n is 1..60 (the switch's numbers)" >&2; exit 2; }
 for f in strata-emu strata-switch bootrom.stx disk-lan.img; do
   [ -e "$b/$f" ] || { echo "lan.sh: $b/$f is missing (make all os)" >&2; exit 1; }
 done
 [ $rtl -eq 0 ] || [ -x "$b/strata-rtl" ] || { echo "lan.sh: $b/strata-rtl is missing" >&2; exit 1; }
 names="alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega"
+i=25; while [ $i -le 60 ]; do names="$names m$i"; i=$((i + 1)); done
 mkdir -p "$b/lan"
 
 # the switch, unless one already listens there (it stays until stopped:
