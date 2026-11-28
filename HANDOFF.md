@@ -480,6 +480,22 @@ the switch's NAT uplink, `strata-switch -n [-f HOSTPORT:GUEST:GUESTPORT]`,
 shared by every member of the default room that joined from this computer
 (test `lan-nat`, mid).
 
+`make wlan [N=4] [NAT=1] [WITH_RTL=1] [FRESH=1] [WINDOWS=1] [ZOOM=fit|PERCENT]`
+(`tools/strata-wlan.c`, SDL2): the same LAN in one window. It starts the
+switch and N machines booting into the window server, each a simulator
+process whose display is shared through a file (`-g shm:PATH`, in
+`common/display.h`; the layout and the input ring are `common/wlan.h`).
+Tiles in a grid or a window each; zoom Fit or 10..400% (a slider, MOD+=/-,
+MOD+0); focus by click or MOD+1..9; MOD+Enter maximises one; MOD is Cmd, or
+Ctrl+Shift. Its labels use the OS's body font (`gen_font.py --c`). Disks,
+displays and consoles in `build/wlan/`. Test `wlan` (mid) runs it with SDL's
+dummy video driver and a script (`-T`): keys and clicks reach the right
+machine, a tile is its machine's frame, zoom, max, windows. Seen on a Retina
+screen (tiles at Fit, 50%, 75%, 100%, max, windows and back); dragging the
+slider and resizing windows by hand were not tried. Homebrew's SDL2 is the
+compatibility layer over SDL3: SDL_PushEvent of a synthetic text event
+crashed in it, so the script hands its events to the viewer's handler.
+
 ## Open work
 
 **Waiting on a decision**

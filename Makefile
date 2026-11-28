@@ -65,6 +65,8 @@ SDL_LIBS   := $(shell pkg-config --libs sdl2 2>/dev/null)
 ifeq ($(SDL_LIBS),)
 SDL_CFLAGS := -DNO_SDL
 endif
+# the viewer of several machines (make wlan) needs SDL2: built only with it
+WLAN_BIN = $(if $(SDL_LIBS),$(BUILD)/strata-wlan)
 
 BUILD   := build
 # the builds that take long (the simulators, the WebAssembly modules) go
@@ -93,10 +95,10 @@ PROGS   := $(patsubst examples/%.s,$(BUILD)/prog/%,$(EXAMPLES))
 EMU     := $(BUILD)/strata-emu -c $(NCORES)
 
 
-.PHONY: lan
+.PHONY: lan wlan
 .PHONY: all examples test-small test-ls test-nostream test-ls1p clean lint run run-emu boot boot-net boot-ws boot-wdoom boot-demo boot-rtl boot-rtl-demo os fpga-images manual
 
-all: $(BUILD)/sasm $(BUILD)/strata-emu $(BUILD)/strata-rtl $(BUILD)/netrelay $(BUILD)/strata-switch $(BUILD)/strata-dbg
+all: $(BUILD)/sasm $(BUILD)/strata-emu $(BUILD)/strata-rtl $(BUILD)/netrelay $(BUILD)/strata-switch $(WLAN_BIN) $(BUILD)/strata-dbg
 
 # the browser's relay to the real network (the play page's "relay" mode): the
 # simulators' user-mode NAT behind a small WebSocket server
@@ -109,6 +111,15 @@ $(BUILD)/netrelay: tools/netrelay.c common/netnat.h common/wskey.h
 $(BUILD)/strata-switch: tools/strata-switch.c common/wskey.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ tools/strata-switch.c
+
+# the viewer: several machines on a switch's LAN in one window (make wlan),
+# their displays shared through files (-g shm:PATH, common/wlan.h); its text
+# in the StrataOS body font (os/lib/font/gen_font.py --c)
+$(BUILD)/wlan-font.h: os/lib/font/gen_font.py
+	@mkdir -p $(BUILD)
+	python3 os/lib/font/gen_font.py --c $@
+$(BUILD)/strata-wlan: tools/strata-wlan.c common/wlan.h $(BUILD)/wlan-font.h
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(BUILD) -o $@ tools/strata-wlan.c $(SDL_LIBS) -lm
 
 # the text debugger (dbg/): a front-end of strata-emu's debug engine (emu/debug.c)
 $(BUILD)/strata-dbg: dbg/strata-dbg.c common/json.h
@@ -717,10 +728,20 @@ boot: $(BUILD)/strata-emu os
 boot-net: boot
 
 # a LAN of N StrataOS machines on a switch (tools/lan.sh: tmux windows, disks
-# kept in build/lan/): make lan [N=3] [NAT=1] [RTL=1] [WIN=1] [FRESH=1]
+# kept in build/lan/): make lan [N=3] [NAT=1] [WITH_RTL=1] [WIN=1] [FRESH=1]
 N ?= 3
+# the same LAN in one window: strata-wlan starts the switch and N machines,
+# each booting into the window server, tiled (or a window each: WINDOWS=1);
+# keys and shortcuts in tools/strata-wlan.c. make wlan [N=4] [NAT=1] [WITH_RTL=1]
+# [FRESH=1] [ZOOM=fit|PERCENT]
+WN ?= 4
+wlan: all os $(BUILD)/disk-ws.img
+	@$(if $(SDL_LIBS),,echo "make wlan needs SDL2 (pkg-config sdl2)"; exit 1)
+	@$(BUILD)/strata-wlan -n $(if $(filter command line,$(origin N)),$(N),$(WN)) -c $(NCORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) \
+	  $(if $(FRESH),-f) $(if $(WINDOWS),-w) $(if $(ZOOM),-z $(ZOOM))
+
 lan: all os
-	@tools/lan.sh -n $(N) -c $(NCORES) $(if $(NAT),-u) $(if $(RTL),-r) $(if $(WIN),-w) $(if $(FRESH),-f)
+	@tools/lan.sh -n $(N) -c $(NCORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) $(if $(WIN),-w) $(if $(FRESH),-f)
 
 boot-ws: $(BUILD)/strata-emu $(BUILD)/bootrom.stx $(BUILD)/disk-ws.img
 	@cp $(BUILD)/disk-ws.img $(BUILD)/disk-run.img

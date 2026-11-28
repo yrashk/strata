@@ -205,6 +205,7 @@ static void usage() {
           "  -b N        press Ctrl-C after N cycles\n"
           "  -T MODE     timer: real (host microseconds, default) or virtual (cycles / 100)\n"
           "  -g none     never open a window (PRESENT still records the frame)\n"
+          "  -g shm:PATH no window: the display shared with a viewer (tools/strata-wlan.c)\n"
           "  -F FILE     at exit, write the frame as of the last PRESENT as a binary PPM\n"
           "  -z N        window scale (default 1)\n"
           "  -r WxH      framebuffer size (default 1280x800; width a multiple of 8, 320x200..2560x1600)\n"
@@ -245,6 +246,7 @@ int main(int argc, char **argv) {
       const char *m = argv[++i];
       if (!strcmp(m, "none")) gfx = false;
       else if (!strcmp(m, "window") || !strcmp(m, "sdl")) gfx = true;
+      else if (!strncmp(m, "shm:", 4) && m[4]) host_shm_path = m + 4;
       else usage();
     } else if (!strcmp(argv[i], "-F") && more) {
       ppm = argv[++i];

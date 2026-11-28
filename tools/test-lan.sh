@@ -43,9 +43,10 @@ cleanup() {
 }
 trap cleanup EXIT
 fail=0
-check() { # check FILE PATTERN what
-  if ! grep -q -- "$2" "$1"; then echo "  missing in $(basename "$1" .out): $3"; fail=1; fi
+check() { # check FILE PATTERN what (also kept in $tmp/missing, printed again last: the runner shows a log's tail)
+  if ! grep -q -- "$2" "$1"; then echo "  missing in $(basename "$1" .out): $3" | tee -a "$tmp/missing"; fail=1; fi
 }
+again() { [ -s "$tmp/missing" ] && { echo "---- what was missing"; cat "$tmp/missing"; }; }
 emu() { # emu NAME LANOPTS SECONDS [SIM...]: a machine on the LAN, its console in NAME.out
   name=$1 opts=$2 secs=$3
   shift 3
@@ -114,6 +115,7 @@ if [ $nat -eq 1 ]; then
     printf '%-14s FAIL\n' lan-nat
     for m in alpha beta gamma; do echo "---- $m"; tail -25 "$tmp/$m.out"; done
     echo "---- host connections"; cat "$tmp/fwd.out"; echo "---- the switch's log"; cat "$tmp/switch.log"
+    again
   fi
   exit $fail
 fi
@@ -146,6 +148,7 @@ EOF
   else
     printf '%-14s FAIL\n' lan-rtl
     for m in alpha rtl; do echo "---- $m"; tail -25 "$tmp/$m.out"; done
+    again
   fi
   exit $fail
 fi
@@ -229,5 +232,6 @@ else
   printf '%-14s FAIL\n' lan
   for m in alpha beta gamma1 gamma; do echo "---- $m"; tail -25 "$tmp/$m.out"; done
   echo "---- the switch's log"; cat "$tmp/strata-switch-$p.log"
+  again
 fi
 exit $fail

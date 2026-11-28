@@ -58,6 +58,7 @@ t net          mid  build-main "emu os" "tools/test-net.sh $OS"
 t lan-switch   fast build-main "\$B/strata-switch tools/strata-switch.c common/wskey.h common/netnat.h tools/test-lan-switch.out" 'python3 tools/test-lan-switch.py $B/strata-switch'
 t lan          mid  build-main "emu os \$B/strata-switch common/net.h" "tools/test-lan.sh $OS"
 t lan-nat      mid  build-main "emu os \$B/strata-switch common/net.h common/netnat.h tools/net-echo.py" "tools/test-lan.sh -n $OS"
+t wlan         mid  build-main "emu os \$B/strata-wlan \$B/strata-switch common/wlan.h common/display.h" "tools/test-wlan.sh $OS"
 t lan-rtl      full build-main "emu rtl os \$B/strata-switch common/net.h" "tools/test-lan.sh -r $OS"
 t http         mid  "build-main build-test-disks" "emu" 'tools/test-http.sh $B/bootrom.stx $B/http-test/disk.img'
 t ws           mid  build-main "emu os" "tools/test-ws.sh $OS"

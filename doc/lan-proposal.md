@@ -146,11 +146,11 @@ Internet is never, by default, a way out to the host's network.
 **Desktop.**
 
 - `strata-emu -N lan` (section 2.3): the LAN with no setup.
-- `make lan N=3 [NAT=1] [RTL=1]` (`tools/lan.sh`): starts the switch, copies
+- `make lan N=3 [NAT=1] [WITH_RTL=1]` (`tools/lan.sh`): starts the switch, copies
   the disk for each machine into `build/lan/NAME.img` (kept between runs, so
   each machine keeps its files), names them `alpha`, `beta`, `gamma`, ...,
   and runs each in a tmux pane when tmux is there (else it prints the command
-  lines for separate terminals). `RTL=1` makes one of them the RTL simulator.
+  lines for separate terminals). `WITH_RTL=1` makes one of them the RTL simulator.
   At each prompt: `ping beta.lan`, `nc gamma.lan 7`, `httpd &` and
   `nc alpha.lan 80`.
 - `strata-switch` prints who joins and leaves, the members' addresses, and
@@ -300,6 +300,18 @@ lan-trunk.mjs, tests), `tools/tests.sh` (one line per test, each with its own
 port range), the `Makefile` (`strata-switch`, `lan`), `site/play/`
 (`switch.js`, `net.js`, `play.js`, `worker.js`, `index.html`). Not touched
 unless step 6: `os/`. Not touched: the RTL, the ISA, `platform.h`.
+
+### Several machines in one window (added 2026-11-28)
+
+Not in the plan above; asked for along the way and built:
+`tools/strata-wlan.c`, `make wlan`. The machines stay processes of their own
+(the emulator keeps one machine in globals; the RTL is one Verilator model;
+an emulator and an RTL machine can then share the view, and one crash does
+not take the others). The simulators got a display mode, `-g shm:PATH`: the
+framebuffer copied into a shared file and input taken from a ring in it
+(`common/wlan.h`). The viewer starts the switch and the machines and is
+their window: tiled or one window each, zoom Fit or a percentage, focus,
+maximise. The browser's counterpart is step 4's "Add a machine".
 
 ## 4. Decisions to make
 

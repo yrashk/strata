@@ -2133,6 +2133,8 @@ static int round_idle(void) {
   "  -L D[,I]    each core's D-LS and I-LS in KiB (powers of two, 4..64; I = D if omitted; default 64)\n"                                  \
   "  -T MODE     timer: real (host microseconds, default) or virtual (rounds / 100)\n"               \
   "  -g none     never open a window (PRESENT still records the frame)\n"                            \
+  "  -g shm:PATH no window: the display is shared through the file PATH with a viewer\n" \
+  "              that shows several machines at once (tools/strata-wlan.c, common/wlan.h)\n"                            \
   "  -F FILE     at exit, write the frame as of the last PRESENT as a binary PPM\n"                          \
   "  -z N        window scale (default 1)\n"                                                         \
   "  -r WxH      framebuffer size (default 1280x800; width a multiple of 8, 320x200..2560x1600)\n"   \
@@ -2226,6 +2228,7 @@ int main(int argc, char **argv) {
       const char *m = argv[++i];
       if (!strcmp(m, "none")) gfx = false;
       else if (!strcmp(m, "window") || !strcmp(m, "sdl")) gfx = true;
+      else if (!strncmp(m, "shm:", 4) && m[4]) host_shm_path = m + 4;
       else { fputs(USAGE, stderr); return 2; }
     } else if (!strcmp(argv[i], "-F") && more) ppm = argv[++i];
     else if (!strcmp(argv[i], "-r") && more) {

@@ -35,7 +35,14 @@
  * turns add up, and when the queue is full the oldest move makes room, so
  * button and wheel events are never dropped before moves. The host cursor
  * is hidden over the window once the guest has read the device (software
- * that uses the pointer draws its own). */
+ * that uses the pointer draws its own).
+ *
+ * Shared display (-g shm:PATH, host_shm_path). Instead of a window, the
+ * framebuffer is copied into the file PATH, and keys, the pointer and Ctrl-C
+ * come from it (common/wlan.h says how): a viewer that shows several machines
+ * at once, tools/strata-wlan.c, is the window. The machine behaves as with a
+ * window that is open from the start: its input is live until the viewer
+ * says WLAN_QUIT, which ends the run as closing the window does. */
 #ifndef STRATA_DISPLAY_H
 #define STRATA_DISPLAY_H
 
@@ -51,6 +58,10 @@
 #include <unistd.h>
 
 #include "platform.h"
+#include "wlan.h"
+#ifndef __EMSCRIPTEN__
+#include <sys/mman.h>
+#endif
 
 #ifndef NO_SDL
 #define SDL_MAIN_HANDLED
@@ -188,6 +199,8 @@ static unsigned host_presents;      /* PRESENTs so far (the browser build repain
 static bool host_gfx = true;        /* false: -g none */
 static int host_scale = 1;          /* -z */
 static const char *host_ppm;        /* -F */
+static const char *host_shm_path;   /* -g shm:PATH: the display is shared with a viewer (common/wlan.h) */
+static WlanShm *host_shm;           /* ... mapped */
 
 /* Live scanout. host_scan points at the framebuffer window's memory (the
  * emulator's T3 + FB_BASE), or at a copy that host_scan_fetch(lo, hi)
@@ -398,6 +411,7 @@ static bool host_sdl_failed;
 
 /* True while the window is open (so keys and Ctrl-C can still arrive). */
 static inline bool host_window_open(void) {
+  if (host_shm) return !host_quit;
 #ifndef NO_SDL
   return host_win != NULL && !host_quit;
 #else
@@ -452,6 +466,7 @@ static void host_write_ppm(void) {
 
 static void host_finish(void) {
   host_write_ppm();
+  if (host_shm) __atomic_or_fetch(&host_shm->flags, WLAN_HALTED, __ATOMIC_RELEASE);
 #ifndef NO_SDL
   if (host_win) {
     SDL_DestroyTexture(host_tex);
@@ -463,13 +478,62 @@ static void host_finish(void) {
 #endif
 }
 
+/* -g shm:PATH: makes the file and maps it; false (with a message) if it cannot. */
+static inline bool host_shm_open(void) {
+#ifndef __EMSCRIPTEN__
+  uint64_t size = wlan_file_size(host_fb_w, host_fb_h);
+  int fd = open(host_shm_path, O_RDWR | O_CREAT | O_TRUNC, 0600);
+  if (fd < 0 || ftruncate(fd, (off_t)size)) { perror(host_shm_path); if (fd >= 0) close(fd); return false; }
+  void *m = mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  close(fd);
+  if (m == MAP_FAILED) { perror(host_shm_path); return false; }
+  host_shm = (WlanShm *)m;
+  host_shm->w = host_fb_w;
+  host_shm->h = host_fb_h;
+  host_shm->pid = (uint32_t)getpid();
+  memcpy(host_shm->magic, WLAN_MAGIC, 8);                /* (last: the viewer waits for it) */
+  __atomic_thread_fence(__ATOMIC_RELEASE);
+  return true;
+#else
+  return false;
+#endif
+}
+
 static inline void host_display_init(bool gfx, int scale, const char *ppm, unsigned w, unsigned h) {
   host_fb_w = w;
   host_fb_h = h;
-  host_gfx = gfx;
+  host_gfx = gfx || host_shm_path;
   host_scale = scale < 1 ? 1 : scale;
   host_ppm = ppm;
   atexit(host_finish);
+  if (host_shm_path && !host_shm_open()) exit(2);
+}
+
+/* -g shm: the viewer's events (keys, the pointer, Ctrl-C, closing). */
+static inline void host_shm_pump(void) {
+  uint32_t head = __atomic_load_n(&host_shm->in_head, __ATOMIC_ACQUIRE), tail = host_shm->in_tail;
+  if (host_ptr_used && !(host_shm->flags & WLAN_PTR_USED)) __atomic_or_fetch(&host_shm->flags, WLAN_PTR_USED, __ATOMIC_RELEASE);
+  for (; tail != head; tail++) {
+    if (host_in_cnt > HOST_INQ - 32) break;               /* (the rest at the next pump) */
+    uint64_t e = host_shm->ev[tail % WLAN_RING];
+    int x = (int)(e & 0xffff), y = (int)(e >> 16 & 0xffff);
+    switch ((unsigned)(e >> 56)) {
+    case WLAN_KEY: host_in_push((uint8_t)e); break;
+    case WLAN_BREAK: host_breaks++; break;
+    case WLAN_MOVE: host_ptr_move(x, y); break;
+    case WLAN_BUTTON: host_ptr_move(x, y); host_ptr_button((int)(e >> 32 & 0xff), (e >> 40) & 1); break;
+    case WLAN_WHEEL: host_ptr_wheel((int16_t)(e & 0xffff), (int16_t)(e >> 16 & 0xffff)); break;
+    case WLAN_ENTER: host_ptr_enter(e & 1); break;
+    case WLAN_QUIT: host_quit = true; break;
+    default: break;
+    }
+  }
+  __atomic_store_n(&host_shm->in_tail, tail, __ATOMIC_RELEASE);
+}
+/* -g shm: the frame into the shared file. */
+static inline void host_shm_paint(void) {
+  memcpy((uint8_t *)host_shm + WLAN_PIX, host_scan ? host_scan : host_frame, host_fb_bytes());
+  __atomic_add_fetch(&host_shm->seq, 1, __ATOMIC_RELEASE);
 }
 
 #ifndef NO_SDL
@@ -603,6 +667,16 @@ static void host_mouse_button(const SDL_MouseButtonEvent *b) {
  * from the framebuffer memory if it changed and the last repaint is at
  * least host_scan_us old (`now` forces it). */
 static inline void host_scan_out(bool now) {
+  if (host_shm) {
+    if (!now && host_dirty_lo >= host_dirty_hi) return;
+    uint64_t t = host_us();
+    if (!now && t < host_scan_next) return;
+    host_scan_sync();
+    host_shm_paint();
+    uint64_t cost = host_us() - t;
+    host_scan_next = host_us() + (host_scan_us > 4 * cost ? host_scan_us : 4 * cost);
+    return;
+  }
 #ifndef NO_SDL
   if (!host_gfx) return;
   if (!host_win) {
@@ -624,6 +698,7 @@ static inline void host_scan_out(bool now) {
 /* Handles window events: keys, repaint, close; repaints the live
  * framebuffer now and then. Call it regularly. */
 static inline void host_pump(void) {
+  if (host_shm) { host_scan_out(false); host_shm_pump(); return; }
 #ifndef NO_SDL
   host_scan_out(false);
   if (!host_win) return;
@@ -677,6 +752,7 @@ static inline void host_present(const uint8_t *fb) {
     host_dirty_hi = 0;
   }
 #endif
+  if (host_shm) { host_scan_out(true); host_shm_pump(); return; }
 #ifndef NO_SDL
   if (host_gfx) {
     host_want_window = true;
@@ -689,6 +765,12 @@ static inline void host_present(const uint8_t *fb) {
 /* -H: once the machine has stopped, keep the window up (repainting it when
  * asked) until the user closes it or presses Escape or q in it. */
 static inline void host_hold(void) {
+  if (host_shm) {                                         /* the viewer shows it: wait for it to close */
+    host_scan_out(true);
+    __atomic_or_fetch(&host_shm->flags, WLAN_HALTED, __ATOMIC_RELEASE);
+    while (!host_quit) { host_shm_pump(); usleep(20000); }
+    return;
+  }
 #ifndef NO_SDL
   if (host_quit) return;
   host_scan_out(true); /* the final memory contents (opens the window if something was drawn) */
