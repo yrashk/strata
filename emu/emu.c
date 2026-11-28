@@ -2265,6 +2265,12 @@ int main(int argc, char **argv) {
   host_clock_start();
   host_wall_start(!virtual_time);
   host_display_init(gfx, scale, ppm, fb_w, fb_h);
+#ifndef __EMSCRIPTEN__
+  if (host_shm && net_mode == NET_LAN) { /* (the viewer shows the address and the name the switch gave) */
+    snprintf(host_shm->lan_name, sizeof host_shm->lan_name, "%s", net_lan_name);
+    __atomic_store_n(&host_shm->lan_n, net_hint, __ATOMIC_RELEASE);
+  }
+#endif
   disk = stx_disk_load(disk_path, &disk_blocks);
   plat_build_fb(plat_rom, ncores, disk_blocks, fb_w, fb_h, ctab_size, nxmap, (unsigned)(dls_size / 1024),
                 (unsigned)(ils_size / 1024));

@@ -74,6 +74,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <signal.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -168,6 +169,13 @@ static inline uint64_t net_ms(void) {
 }
 static inline void net_lan_bye(void) {
   if (net_mode == NET_LAN && net_fd >= 0) { uint8_t b[2] = {0, 'B'}; (void)!send(net_fd, b, 2, 0); }
+}
+/* Stopped by a signal (the viewer's SIGTERM, a closed terminal): the bye
+ * still goes, so the switch frees the name and number at once. */
+static void net_lan_bye_sig(int sig) {
+  net_lan_bye();                                    /* (send is async-signal-safe) */
+  signal(sig, SIG_DFL);
+  raise(sig);
 }
 /* The switch's answer to the hello, within ms milliseconds: 1 welcome, -1
  * refused, 0 nothing. */
@@ -291,6 +299,8 @@ static inline bool net_lan_open(const char *spec) {
   net_lan_hello[3] = (uint8_t)net_hint;             /* (said again later: ask for the same number) */
   net_mode = NET_LAN;
   atexit(net_lan_bye);
+  signal(SIGTERM, net_lan_bye_sig);
+  signal(SIGHUP, net_lan_bye_sig);
   fprintf(stderr, "-N lan: %s, 10.0.0.%u, on the switch at %s:%u%s%s\n", net_lan_name, net_hint, host, port, room[0] ? ", room " : "", room);
   return true;
 }

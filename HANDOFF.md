@@ -489,7 +489,11 @@ boot` (with 8, the window server leaves no core for the network server: `sh:
 net: no free core`, which `ping` reports as "no network server"), each a simulator
 process whose display is shared through a file (`-g shm:PATH`, in
 `common/display.h`; the layout and the input ring are `common/wlan.h`;
-a machine ends its run when the viewer that started it is gone).
+a machine ends its run when the viewer that started it is gone; the strips
+show the address and name the switch gave, which the machine writes there).
+A machine says bye to the switch at exit and on SIGTERM/SIGHUP; one that
+could not (killed) is replaced when it starts again: a hello from the same
+computer for a member's name and number takes that member's place.
 Tiles in a grid or a window each; zoom Fit or 10..400% (a slider, MOD+=/-,
 MOD+0); focus by click or MOD+1..9; MOD+Enter maximises one; MOD is Cmd, or
 Ctrl+Shift. Its labels use the OS's body font (`gen_font.py --c`). Disks,

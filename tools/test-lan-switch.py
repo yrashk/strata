@@ -4,7 +4,8 @@ members, over UDP and WebSocket: hello and welcome, names and numbers, the
 member list, packets between members, spoofed sources, broadcast, the
 switch's DNS answers, its pings and refused connections, keep-alive, bye, a
 departed member's number kept for its name, rooms, a token, a version, a
-member gone silent, the rate limit, a request that is not a WebSocket.
+member gone silent, a machine started again taking its place back, the rate
+limit, a request that is not a WebSocket.
 
 What the members see is written as a transcript and compared with
 tools/test-lan-switch.out (`-u` rewrites it). The same script is meant to
@@ -297,6 +298,13 @@ try:
     a.show_members()
     log("-- the hello again (a lost welcome)")
     d.join("delta")
+
+    log("-- the same machine started again (no bye: killed), from a new socket on this computer")
+    k1 = Udp("kilo", P); k1.join("kilo", want=20)
+    k2 = Udp("kilo restarted", P); k2.join("kilo", want=20)
+    a.show_members()
+    k2.send(ping(k2.addr, a.addr, 9)); a.expect("gets")
+    a.send(ping(a.addr, "10.0.0.20", 10)); k2.expect("gets"); k1.expect_none("(the old one) gets")
 
     log("-- rooms")
     r = Ws("red", P); r.join("alpha", room="red")

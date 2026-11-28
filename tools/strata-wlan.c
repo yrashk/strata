@@ -257,6 +257,18 @@ static void send_ev(Mach *k, uint64_t e) {
   __atomic_store_n(&k->shm->in_head, head + 1, __ATOMIC_RELEASE);
 }
 static void send_bytes(Mach *k, const char *s) { for (; *s; s++) send_ev(k, wlan_ev(WLAN_KEY, (uint8_t)*s)); }
+/* The address and the name the switch gave the machine (what was asked for
+ * until the machine says). */
+static int lan_n(const Mach *k) {
+  uint32_t n = k->shm ? __atomic_load_n(&k->shm->lan_n, __ATOMIC_ACQUIRE) : 0;
+  return n ? (int)n : k->n;
+}
+static const char *lan_name(const Mach *k) {
+  static char b[40];
+  if (!k->shm || !__atomic_load_n(&k->shm->lan_n, __ATOMIC_ACQUIRE)) return k->name;
+  snprintf(b, sizeof b, "%.35s", k->shm->lan_name);
+  return b;
+}
 static bool halted(const Mach *k) { return k->ended || (k->shm && (k->shm->flags & WLAN_HALTED)); }
 
 /* ------------------------------------------------------------ text */
@@ -439,7 +451,7 @@ static void draw_tiles(void) {
     fill(k->strip, f ? C_FOCUS : C_STRIP);
     SDL_RenderSetClipRect(ren, &k->strip);
     char b[96];
-    snprintf(b, sizeof b, "%d %s  10.0.0.%d  %s", i + 1, k->name, k->n, k->rtl ? "rtl" : "emu");
+    snprintf(b, sizeof b, "%d %s  10.0.0.%d  %s", i + 1, lan_name(k), lan_n(k), k->rtl ? "rtl" : "emu");
     text(k->strip.x + 6 * ts, k->strip.y + 3 * ts, b, C_TEXT);
     const char *st = k->ended ? "halted" : !k->shm ? "starting" : halted(k) ? "halted" : "running";
     text(k->strip.x + k->strip.w - text_w(st) - 6 * ts, k->strip.y + 3 * ts, st, f ? C_TEXT : C_DIM);
@@ -489,7 +501,7 @@ static void title(Mach *k) {
   char t[160];
   int w, h;
   SDL_GetWindowSize(k->win, &w, &h);
-  snprintf(t, sizeof t, "%s  10.0.0.%d  %s  %.0f%%%s", k->name, k->n, k->rtl ? "rtl" : "emu", k->w ? 100.0 * w / k->w : 100.0,
+  snprintf(t, sizeof t, "%s  10.0.0.%d  %s  %.0f%%%s", lan_name(k), lan_n(k), k->rtl ? "rtl" : "emu", k->w ? 100.0 * w / k->w : 100.0,
            halted(k) ? "  halted" : "");
   SDL_SetWindowTitle(k->win, t);
 }

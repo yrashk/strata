@@ -286,6 +286,12 @@ int main(int argc, char **argv) {
   host_clock_start();
   host_wall_start(!virtual_time);
   host_display_init(gfx, scale, ppm, fb_w, fb_h);
+#ifndef __EMSCRIPTEN__
+  if (host_shm && net_mode == NET_LAN) { /* (the viewer shows the address and the name the switch gave) */
+    snprintf(host_shm->lan_name, sizeof host_shm->lan_name, "%s", net_lan_name);
+    __atomic_store_n(&host_shm->lan_n, net_hint, __ATOMIC_RELEASE);
+  }
+#endif
   host_scan = scan_fb;
   host_scan_fetch = scan_fetch;
   host_scan_us = 33333; // repaints read memory through DPI: at most ~30 Hz

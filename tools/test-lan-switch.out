@@ -45,6 +45,13 @@ unnamed: welcome: m6, 10.0.0.6
 alpha sees: 1 alpha, 2 beta, 3 beta-2, 4 delta, 5 zeta, 6 m6, 10 epsilon
 -- the hello again (a lost welcome)
 delta: welcome: delta, 10.0.0.4
+-- the same machine started again (no bye: killed), from a new socket on this computer
+kilo: welcome: kilo, 10.0.0.20
+kilo restarted: welcome: kilo, 10.0.0.20
+alpha sees: 1 alpha, 2 beta, 3 beta-2, 4 delta, 5 zeta, 6 m6, 10 epsilon, 20 kilo
+alpha gets: icmp 10.0.0.20 -> 10.0.0.1 type 8 seq 9
+kilo restarted gets: icmp 10.0.0.1 -> 10.0.0.20 type 8 seq 10
+kilo (the old one) gets: nothing
 -- rooms
 red: welcome: alpha, 10.0.0.1
 red pings 10.0.0.2 (nobody in its room): nothing

@@ -39,7 +39,9 @@
  *   00 'B'                           bye
  *   00 'E' TEXT                      refused (bad token, room full, version)
  * Members are in rooms (the empty name is a room too); each room has its own
- * numbers 1..60 and sees only its own packets.
+ * numbers 1..60 and sees only its own packets. A hello for a name and number
+ * that a member holds, from the same computer, is that machine started again:
+ * the old member is dropped and the newcomer gets both.
  *
  * What it does with a member's packet:
  *   - its source must be the member's address, else it is dropped (spoofed);
@@ -308,6 +310,15 @@ static void hello(Member *m, const uint8_t *d, unsigned n) {
   int count = 0;
   for (int i = 0; i < SW_MEMBERS; i++) count += mem[i].kind && mem[i].joined && !strcmp(mem[i].room, m->room);
   if (count >= SW_HOSTS) { send_text(m, 'E', "the room is full"); leave(m, "refused"); return; }
+  /* the same machine started again (its old process did not say bye: killed,
+   * crashed): a hello from this computer for the name and the number a member
+   * from this computer holds. That member is gone: the newcomer takes its place. */
+  if (name[0] && want) {
+    Member *o = member_named(m->room, name);
+    bool same = o && o != m && o->n == (int)want &&
+                ((o->kind == M_UDP && m->kind == M_UDP && o->ua.sin_addr.s_addr == m->ua.sin_addr.s_addr) || (o->local && m->local));
+    if (same) leave(o, "was replaced (the machine started again)");
+  }
   /* the name: as asked, or with -2, -3, ... when another member has it */
   if (name[0] && name_taken(m->room, name, m)) {
     char base[SW_NAME + 1];

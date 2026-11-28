@@ -42,7 +42,9 @@ typedef struct {
                                          guest reads the pointer (it draws its own cursor) */
   uint32_t pid;                       /* the machine's process */
   uint32_t in_head, in_tail;          /* the event ring: written at head by the viewer, read at tail */
-  uint32_t pad[7];
+  uint32_t lan_n;                     /* on a switch's LAN (-N lan): the host number it gave (0: none) */
+  char lan_name[36];                  /* ... and the name (the one asked for, or with -2, ...) */
+  uint32_t pad[5];
   uint64_t ev[WLAN_RING];
 } WlanShm;
 

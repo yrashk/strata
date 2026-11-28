@@ -11,7 +11,8 @@
 #           gamma. The switch's own answers: switch.lan, a ping to it,
 #           self.lan, a name nobody has, a connection to an address nobody
 #           has (refused at once). Then gamma comes back, asking for no
-#           number, and is 10.0.0.3 again (its name keeps its number).
+#           number, and is 10.0.0.3 again (its name keeps its number). delta,
+#           stopped with SIGTERM, says bye (the switch logs it as left).
 #  lan-rtl  (-r) an emulator and the RTL simulator: the RTL machine pings
 #           alpha.lan and sends a line through alpha's tcpecho.
 #  lan-nat  (-n) a switch with the NAT uplink (-n, -f HOSTPORT:beta:80) and
@@ -194,6 +195,15 @@ pg=$!
 wait $pa; ea=$?
 wait $pb; eb=$?
 wait $pg; eg=$?
+# delta, stopped with SIGTERM (as strata-wlan stops a machine slow to quit): it says bye
+printf 'sleep 60\n' >"$tmp/delta.txt"
+emu delta ",nostart" 120 &
+pd=$!
+joined "$tmp/delta.out" || { echo "  delta never joined"; fail=1; }
+sleep 0.5
+pkill -TERM -f "name=delta,nostart -d $tmp/delta.img"
+{ wait $pd; } 2>/dev/null
+sleep 0.5
 # gamma again: the same name, no number asked for
 cat >"$tmp/gamma.txt" <<'EOF'
 net &
@@ -223,6 +233,7 @@ check "$tmp/beta.out" '^nc: failed: -1' "a connection to an address nobody has: 
 check "$tmp/alpha.out" '^self.lan has address 10.0.0.1' "alpha's self.lan"
 check "$tmp/gamma.out" '^-N lan: gamma, 10.0.0.3,' "gamma back at its number"
 check "$tmp/gamma.out" '^self.lan has address 10.0.0.3' "gamma's self.lan"
+check "$tmp/strata-switch-$p.log" 'delta (10.0.0.[0-9]*) left' "delta said bye when stopped with SIGTERM"
 for m in alpha beta gamma1 gamma; do check "$tmp/$m.out" 'all cores halted' "$m halted"; done
 [ $ea -eq 0 ] && [ $eb -eq 0 ] && [ $eg -eq 0 ] && [ $eg2 -eq 0 ] ||
   { echo "  exit status: alpha $ea, beta $eb, gamma $eg, gamma again $eg2"; fail=1; }
