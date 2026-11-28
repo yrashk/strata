@@ -310,7 +310,7 @@ const KEYS = {
   ArrowUp: "\x1b[A", ArrowDown: "\x1b[B", ArrowRight: "\x1b[C", ArrowLeft: "\x1b[D",
   Home: "\x1b[H", End: "\x1b[F", Delete: "\x1b[3~", PageUp: "\x1b[5~", PageDown: "\x1b[6~",
 };
-canvas.addEventListener("keydown", (e) => {
+function onScreenKey(e) {
   if (e.metaKey) return; // Cmd belongs to the host
   let s = KEYS[e.key];
   const letter = /^Key([A-Z])$/.exec(e.code);
@@ -323,15 +323,16 @@ canvas.addEventListener("keydown", (e) => {
   if (!s) return;
   e.preventDefault();
   sendText(e.altKey && s !== "\x03" ? altSeq(s) : s);
-});
+}
+canvas.addEventListener("keydown", onScreenKey);
 canvas.addEventListener("click", () => canvas.focus());
 
 // The canvas's mouse: the pointer device (web/web.c web_pointer; op = the
 // PTR_* kinds of common/platform.h). Positions are framebuffer pixels.
 function sendPtr(op, a, b) { if (W && !stopped) W.postMessage({ t: "ptr", op, a, b }); }
-function ptrAt(e) {
-  const r = canvas.getBoundingClientRect();
-  return [Math.floor((e.clientX - r.left) * canvas.width / r.width), Math.floor((e.clientY - r.top) * canvas.height / r.height)];
+function ptrAt(e, el = canvas) {
+  const r = el.getBoundingClientRect();
+  return [Math.floor((e.clientX - r.left) * el.width / r.width), Math.floor((e.clientY - r.top) * el.height / r.height)];
 }
 const BUTTON = [0, 2, 1]; // DOM left, middle, right -> device bit 0 left, 1 right, 2 middle
 canvas.addEventListener("pointermove", (e) => sendPtr(1, ...ptrAt(e)));
@@ -361,10 +362,12 @@ canvas.addEventListener("wheel", (e) => {
 // Changed rows from the worker, already RGBA: into the machine's own
 // canvas, and onto the screen when it is the selected one.
 function paintInto(mc, m) {
-  if (mc.off.width !== m.w || mc.off.height !== m.h) { mc.off.width = m.w; mc.off.height = m.h; }
+  const first = !mc.painted, sized = mc.off.width !== m.w || mc.off.height !== m.h;
+  if (sized) { mc.off.width = m.w; mc.off.height = m.h; }
   mc.painted = true;
   mc.off.getContext("2d").putImageData(new ImageData(m.data, m.w, m.rows), 0, m.y0);
   if (mc === selected()) paint(m);
+  if (tileOn()) { if (first) drawTiles(); else if (sized) layoutTiles(); }
 }
 function paint(m) {
   let resized = false;
@@ -424,6 +427,7 @@ function screenScale(fw, fh, room) {
 }
 
 function fitScreen() {
+  if (tileOn()) { layoutTiles(); return; }
   if (screenPanel.classList.contains("collapsed")) return;
   const fw = canvas.width, fh = canvas.height, d = dpr(), room = screenRoom();
   const css = screenScale(fw, fh, room), w = fw * css, h = fh * css;
@@ -779,7 +783,134 @@ function drawMachines() {
     tabs.appendChild(b);
   });
   $("addm").disabled = !p || machines.length >= NAMES.length;
+  drawTiles();
 }
+
+// ---------------------------------------------------------------- tiles
+// Every machine's screen at once (as strata-wlan's tiles): their own
+// canvases (mc.off, painted live) in a grid, the selected one outlined.
+// Fit: the largest scale at which all fit the room together, in the
+// best number of columns; else the zoom slider's percent (framebuffer
+// pixels per CSS pixel), as many columns as the width takes. A click on a
+// tile selects that machine; its keys and pointer go to it.
+// (var, and the elements looked up when used: fitScreen runs before this
+// part of the file has, at load)
+var tiled = false, tileZoom = 0, tileKey = "";         // tileZoom 0: fit; else percent
+const TILE_KEY = "strata-play-tiles";
+try { const v = JSON.parse(localStorage.getItem(TILE_KEY) || "null"); if (v) { tiled = !!v.on; tileZoom = Number(v.zoom) || 0; } } catch (e) { /* none */ }
+function tileOn() { return tiled && machines.length > 1; }
+function saveTiles() { try { localStorage.setItem(TILE_KEY, JSON.stringify({ on: tiled, zoom: tileZoom })); } catch (e) { /* none */ } }
+function wireTile(mc) {
+  const el = mc.off;
+  if (el.dataset.wired) return;
+  el.dataset.wired = "1";
+  el.tabIndex = 0;
+  const mine = () => { const i = machines.indexOf(mc); if (i >= 0 && i !== sel) select(i); return i >= 0; };
+  el.addEventListener("keydown", onScreenKey);
+  el.addEventListener("pointerdown", (e) => {
+    if (!mine() || e.button > 2) return;
+    el.focus({ preventScroll: true });
+    el.setPointerCapture(e.pointerId);
+    sendPtr(1, ...ptrAt(e, el));
+    sendPtr(2, BUTTON[e.button], 1);
+  });
+  el.addEventListener("pointermove", (e) => { if (machines[sel] === mc) sendPtr(1, ...ptrAt(e, el)); });
+  el.addEventListener("pointerup", (e) => { if (machines[sel] === mc && e.button <= 2) sendPtr(2, BUTTON[e.button], 0); });
+  el.addEventListener("pointerleave", () => { if (machines[sel] === mc) sendPtr(5, 0, 0); });
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+function drawTiles() {
+  const tilesEl = $("tiles"), tileBtn = $("tilebtn");
+  const p = current && PRESETS[current];
+  tileBtn.hidden = !(p && p.net) || machines.length < 2;
+  tileBtn.classList.toggle("on", tileOn());
+  $("tzoom-wrap").hidden = !tileOn();
+  for (const b of document.querySelectorAll(".seg[data-scale]")) b.hidden = tileOn();
+  if (!tileOn()) {
+    if (!tilesEl.hidden) {
+      tilesEl.hidden = true;
+      tilesEl.textContent = "";
+      tileKey = "";
+      canvas.classList.remove("hidden");
+      const mc = selected();
+      if (mc && mc.painted) select(sel);              // (its screen back on the one canvas)
+    }
+    return;
+  }
+  canvas.classList.add("hidden");
+  tilesEl.hidden = false;
+  if (machines.some((mc) => mc.painted)) screenPanel.classList.remove("collapsed");
+  const label = (mc) => (mc.n ? `${mc.name} · 10.0.0.${mc.n}` : mc.name) + (mc.textStopped ? " · stopped" : "");
+  const key = machines.map((mc) => `${mc.idx}:${mc.painted ? 1 : 0}`).join(",");
+  if (key === tileKey) {                              // the same tiles: their labels and outline only
+    machines.forEach((mc, i) => { const f = tilesEl.children[i]; f.firstChild.textContent = label(mc); });
+    layoutTiles();
+    return;
+  }
+  tileKey = key;
+  tilesEl.textContent = "";
+  machines.forEach((mc, i) => {
+    const f = document.createElement("figure");
+    f.className = "tile" + (i === sel ? " on" : "");
+    const l = document.createElement("figcaption");
+    l.className = "tlabel";
+    l.textContent = label(mc);
+    f.appendChild(l);
+    if (mc.painted) { wireTile(mc); f.appendChild(mc.off); }
+    else {
+      const n = document.createElement("div");
+      n.className = "tnone";
+      n.textContent = "no screen yet";
+      f.appendChild(n);
+    }
+    f.addEventListener("click", (e) => {
+      if (machines.indexOf(mc) !== sel) select(machines.indexOf(mc));
+      if (mc.painted) mc.off.focus({ preventScroll: true });
+    });
+    tilesEl.appendChild(f);
+  });
+  layoutTiles();
+}
+function layoutTiles() {
+  const tilesEl = $("tiles"), tzoomEl = $("tzoom");
+  if (!tileOn() || tilesEl.hidden) return;
+  const n = machines.length, d = dpr(), room = screenRoom(), GAP = 8, LABEL = 22;
+  const fw = Math.max(320, ...machines.map((mc) => mc.painted ? mc.off.width : 0));
+  const fh = Math.max(200, ...machines.map((mc) => mc.painted ? mc.off.height : 0));
+  let css, cols;
+  if (!tileZoom) {                                    // fit: the best column count
+    css = 0; cols = 1;
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c);
+      const k = Math.min((room.w - GAP * (c + 1)) / c / fw, (room.h - GAP * (r + 1) - LABEL * r) / r / fh);
+      if (k > css) { css = k; cols = c; }
+    }
+    const whole = Math.floor(css * d + 1e-6) / d;     // whole device pixels when that stays readable
+    if (whole >= READABLE) css = whole;
+  } else {
+    css = tileZoom / 100;
+    cols = Math.max(1, Math.min(n, Math.floor((room.w - GAP) / (fw * css + GAP))));
+  }
+  tilesEl.style.gridTemplateColumns = `repeat(${cols}, max-content)`;
+  for (const mc of machines) {
+    if (!mc.painted) continue;
+    mc.off.style.width = mc.off.width * css + "px";
+    mc.off.style.height = mc.off.height * css + "px";
+    mc.off.classList.toggle("smooth", css * d < 1 - 1e-6);
+  }
+  tzoomEl.value = String(Math.round(css * 100));
+  $("tfit").classList.toggle("on", !tileZoom);
+  for (const f of tilesEl.children) f.classList.toggle("on", f === tilesEl.children[sel]);
+  $("geom").textContent = `${n} machines · tiles · ${Math.round(css * 100)}%` + (tileZoom ? "" : " (fit)") + " · click one to type there";
+}
+$("tilebtn").addEventListener("click", () => {
+  tiled = !tiled;
+  saveTiles();
+  drawTiles();
+  if (!tiled) fitScreen();
+});
+$("tfit").addEventListener("click", () => { tileZoom = 0; saveTiles(); layoutTiles(); });
+$("tzoom").addEventListener("input", () => { tileZoom = Number($("tzoom").value); saveTiles(); layoutTiles(); });
 // The LAN's members (from any of this page's machines: they share it); a
 // click types a ping of that one into the selected machine.
 let lanMembers = [];

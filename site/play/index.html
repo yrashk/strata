@@ -121,11 +121,17 @@
         <button class="seg" data-scale="fill" title="Fill the panel (any scale: may be uneven or soft)">Fill</button>
         <button class="seg" data-scale="1" title="One framebuffer pixel per CSS pixel, rounded to whole screen pixels">1×</button>
         <button class="seg" data-scale="2" title="Twice 1×">2×</button>
+        <button id="tilebtn" class="seg" hidden title="Every machine's screen at once (click one to type there)">Tiles</button>
+        <span id="tzoom-wrap" class="tzoom" hidden>
+          <button id="tfit" class="seg" title="The tiles as large as fit together">Fit</button>
+          <input id="tzoom" type="range" min="10" max="200" step="5" value="50" aria-label="Tile zoom, percent" title="Tile zoom: framebuffer pixels per CSS pixel, in percent">
+        </span>
         <button id="full" class="seg" title="Full screen (Esc leaves)" aria-label="Full screen"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M1 4.5V1h3.5M7.5 1H11v3.5M11 7.5V11H7.5M4.5 11H1V7.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
       </div>
     </div>
     <div id="screen-box" class="screen-box">
       <canvas id="screen" width="1280" height="800" tabindex="0" aria-label="The Strata framebuffer; focus it to type"></canvas>
+      <div id="tiles" class="tiles" hidden aria-label="Every machine's screen"></div>
     </div>
     <div id="touchkeys" class="touchkeys" hidden>
       <button data-tk="kbd" class="tk-wide" title="Show the keyboard">⌨ Keyboard</button>
@@ -182,8 +188,9 @@
         its user-mode NAT. The page connects only to the relay you type.</li>
       <li>Several machines: <b>+ Add a machine</b> starts another (beta, gamma, …) on a LAN with the
         first: 10.0.0.1, 10.0.0.2, …, each also <code>NAME.lan</code> (try <code>ping beta.lan</code>).
-        The tabs above the screen switch between them; the LAN's members are listed beside them (a
-        click pings one). The LAN is this page's own, or every tab of this page in this browser, or
+        The tabs above the screen switch between them; <b>Tiles</b> (beside the scale buttons) shows
+        every machine's screen at once, at a fit or a zoom you pick, and a click on one types there.
+        The LAN's members are listed beside the tabs (a click pings one). The LAN is this page's own, or every tab of this page in this browser, or
         a switch you name: <code>tools/strata-switch</code> on your computer
         (<code>ws://127.0.0.1:8766/</code>: <code>make lan</code> and <code>make wlan</code> start
         one), which puts these machines on one LAN with your desktop's; <b>Invite…</b> copies a link
