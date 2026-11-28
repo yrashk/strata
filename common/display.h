@@ -42,7 +42,8 @@
  * come from it (common/wlan.h says how): a viewer that shows several machines
  * at once, tools/strata-wlan.c, is the window. The machine behaves as with a
  * window that is open from the start: its input is live until the viewer
- * says WLAN_QUIT, which ends the run as closing the window does. */
+ * says WLAN_QUIT, which ends the run as closing the window does, or until the
+ * viewer (the process that started the machine) is gone. */
 #ifndef STRATA_DISPLAY_H
 #define STRATA_DISPLAY_H
 
@@ -201,6 +202,7 @@ static int host_scale = 1;          /* -z */
 static const char *host_ppm;        /* -F */
 static const char *host_shm_path;   /* -g shm:PATH: the display is shared with a viewer (common/wlan.h) */
 static WlanShm *host_shm;           /* ... mapped */
+static long host_shm_parent;        /* the viewer (our parent) when the display was made: if it goes, so do we */
 
 /* Live scanout. host_scan points at the framebuffer window's memory (the
  * emulator's T3 + FB_BASE), or at a copy that host_scan_fetch(lo, hi)
@@ -491,6 +493,7 @@ static inline bool host_shm_open(void) {
   host_shm->w = host_fb_w;
   host_shm->h = host_fb_h;
   host_shm->pid = (uint32_t)getpid();
+  host_shm_parent = (long)getppid();
   memcpy(host_shm->magic, WLAN_MAGIC, 8);                /* (last: the viewer waits for it) */
   __atomic_thread_fence(__ATOMIC_RELEASE);
   return true;
@@ -511,6 +514,14 @@ static inline void host_display_init(bool gfx, int scale, const char *ppm, unsig
 
 /* -g shm: the viewer's events (keys, the pointer, Ctrl-C, closing). */
 static inline void host_shm_pump(void) {
+#ifndef __EMSCRIPTEN__
+  static uint64_t checked;
+  uint64_t now = host_us();
+  if (now - checked > 500000) {                           /* the viewer has gone (crashed, killed): end the run */
+    checked = now;
+    if ((long)getppid() != host_shm_parent) host_quit = true;
+  }
+#endif
   uint32_t head = __atomic_load_n(&host_shm->in_head, __ATOMIC_ACQUIRE), tail = host_shm->in_tail;
   if (host_ptr_used && !(host_shm->flags & WLAN_PTR_USED)) __atomic_or_fetch(&host_shm->flags, WLAN_PTR_USED, __ATOMIC_RELEASE);
   for (; tail != head; tail++) {

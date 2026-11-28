@@ -482,9 +482,14 @@ shared by every member of the default room that joined from this computer
 
 `make wlan [N=4] [NAT=1] [WITH_RTL=1] [FRESH=1] [WINDOWS=1] [ZOOM=fit|PERCENT]`
 (`tools/strata-wlan.c`, SDL2): the same LAN in one window. It starts the
-switch and N machines booting into the window server, each a simulator
+switch and N machines from `disk-wlan.img` (its rc: `net &`, then `ws`;
+`make lan` uses `disk-lan.img`, the shell after `net &`: on a LAN every
+machine has to answer before anyone types there), 12 cores each as `make
+boot` (with 8, the window server leaves no core for the network server: `sh:
+net: no free core`, which `ping` reports as "no network server"), each a simulator
 process whose display is shared through a file (`-g shm:PATH`, in
-`common/display.h`; the layout and the input ring are `common/wlan.h`).
+`common/display.h`; the layout and the input ring are `common/wlan.h`;
+a machine ends its run when the viewer that started it is gone).
 Tiles in a grid or a window each; zoom Fit or 10..400% (a slider, MOD+=/-,
 MOD+0); focus by click or MOD+1..9; MOD+Enter maximises one; MOD is Cmd, or
 Ctrl+Shift. Its labels use the OS's body font (`gen_font.py --c`). Disks,

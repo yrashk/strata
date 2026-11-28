@@ -711,6 +711,22 @@ endef
 $(BUILD)/disk-wdoom.img: $(BUILD)/kernel.stx $(BUILD)/mkdisk $(DISK_FILES) os/files-wdoom/rc $(call recipe-stamp,DISKWDOOM_CMD)
 	$(DISKWDOOM_CMD)
 
+# ... and the disks of a LAN's machines (make lan, make wlan): the network
+# server started at boot (its address from the switch), so every machine
+# answers from the start; then the shell, or the window server
+DISK_LAN_ARGS := $(subst os/files/rc,os/files-lan/rc,$(DISK_ARGS))
+define DISKLAN_CMD
+$(BUILD)/mkdisk -o $@ -k $(BUILD)/kernel.stx $(DISK_LAN_ARGS)
+endef
+$(BUILD)/disk-lan.img: $(BUILD)/kernel.stx $(BUILD)/mkdisk $(DISK_FILES) os/files-lan/rc $(call recipe-stamp,DISKLAN_CMD)
+	$(DISKLAN_CMD)
+DISK_WLAN_ARGS := $(subst os/files/rc,os/files-wlan/rc,$(DISK_ARGS))
+define DISKWLAN_CMD
+$(BUILD)/mkdisk -o $@ -k $(BUILD)/kernel.stx $(DISK_WLAN_ARGS)
+endef
+$(BUILD)/disk-wlan.img: $(BUILD)/kernel.stx $(BUILD)/mkdisk $(DISK_FILES) os/files-wlan/rc $(call recipe-stamp,DISKWLAN_CMD)
+	$(DISKWLAN_CMD)
+
 # the emulator boots StrataOS with 12 cores and the sound device (-a: the RTL
 # has none, so the sessions compared with it run without); the RTL with NCORES
 BOOT_EMU := $(BUILD)/strata-emu -c 12 -a
@@ -735,13 +751,15 @@ N ?= 3
 # keys and shortcuts in tools/strata-wlan.c. make wlan [N=4] [NAT=1] [WITH_RTL=1]
 # [FRESH=1] [ZOOM=fit|PERCENT]
 WN ?= 4
-wlan: all os $(BUILD)/disk-ws.img
+# (12 cores, as make boot: the window server and the network server need them)
+LAN_CORES ?= 12
+wlan: all os $(BUILD)/disk-wlan.img
 	@$(if $(SDL_LIBS),,echo "make wlan needs SDL2 (pkg-config sdl2)"; exit 1)
-	@$(BUILD)/strata-wlan -n $(if $(filter command line,$(origin N)),$(N),$(WN)) -c $(NCORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) \
+	@$(BUILD)/strata-wlan -n $(if $(filter command line,$(origin N)),$(N),$(WN)) -c $(LAN_CORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) \
 	  $(if $(FRESH),-f) $(if $(WINDOWS),-w) $(if $(ZOOM),-z $(ZOOM))
 
-lan: all os
-	@tools/lan.sh -n $(N) -c $(NCORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) $(if $(WIN),-w) $(if $(FRESH),-f)
+lan: all os $(BUILD)/disk-lan.img
+	@tools/lan.sh -n $(N) -c $(LAN_CORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) $(if $(WIN),-w) $(if $(FRESH),-f)
 
 boot-ws: $(BUILD)/strata-emu $(BUILD)/bootrom.stx $(BUILD)/disk-ws.img
 	@cp $(BUILD)/disk-ws.img $(BUILD)/disk-run.img

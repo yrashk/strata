@@ -38,9 +38,11 @@
  *   -w        start with a window per machine
  *   -z        the zoom to start with (default fit)
  *   -p        the switch's port (default 8766)
- *   -c        the emulator's cores (default 8)
+ *   -c        the emulator's cores (default 12: with 8, the window server
+ *             leaves no core for the network server)
  *   -d        the disk the machines' disks are copied from (default the build
- *             directory's disk-ws.img: each boots into the window server)
+ *             directory's disk-wlan.img: each starts its network server, then
+ *             the window server)
  *   -o        where the machines' disks, displays and consoles go (default the
  *             build directory's wlan/): NAME.img, NAME.fb, NAME.console
  *   -T        run a script instead of waiting for the user (tools/test-wlan.sh):
@@ -104,7 +106,7 @@ static Mach m[MAXM];
 static int nm = 4;
 
 static char dir[1024], bin[1024], disk[1024], rom[1024];
-static unsigned port = 8766, cores = 8;
+static unsigned port = 8766, cores = 12;   /* (12, as make boot: the window server and the network server need them) */
 static bool uplink, rtl0, fresh, windows_mode;
 static double zoom = 0;        /* 0: fit; else 0.10 .. 4.00 */
 static int focus = 0, maxed = -1;
@@ -133,10 +135,12 @@ static uint64_t now_ms(void) {
   clock_gettime(CLOCK_MONOTONIC, &t);
   return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
 }
+static void shutdown_all(void);
 static void die(const char *fmt, const char *a) {
   fprintf(stderr, "strata-wlan: ");
   fprintf(stderr, fmt, a);
   fprintf(stderr, "\n");
+  shutdown_all();                                       /* (the machines do not outlive us) */
   exit(1);
 }
 
@@ -627,7 +631,6 @@ static void set_focus(int i) {
   if (windows_mode && m[i].win) SDL_RaiseWindow(m[i].win);
   redraw = true;
 }
-static void shutdown_all(void);
 /* The viewer's own keys (MOD+...): true if it was one. */
 static bool viewer_key(const SDL_KeyboardEvent *e) {
   if (!mod_down(e->keysym.mod)) return false;
@@ -970,7 +973,7 @@ int main(int argc, char **argv) {
   char *sl = strrchr(bin, '/');
   if (sl) *sl = 0; else snprintf(bin, sizeof bin, ".");
   snprintf(dir, sizeof dir, "%s/wlan", bin);
-  snprintf(disk, sizeof disk, "%s/disk-ws.img", bin);
+  snprintf(disk, sizeof disk, "%s/disk-wlan.img", bin);
   snprintf(rom, sizeof rom, "%s/bootrom.stx", bin);
   const char *scr = NULL;
   for (int i = 1; i < argc; i++) {

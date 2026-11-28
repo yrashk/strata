@@ -1,7 +1,8 @@
 #!/bin/sh
 # A LAN of StrataOS machines on this computer (doc/lan-proposal.md): a switch
 # (build/strata-switch) and N machines on it, named alpha, beta, gamma, ...
-# Each has a disk of its own, build/lan/NAME.img, made from build/disk.img the
+# Each has a disk of its own, build/lan/NAME.img, made from build/disk-lan.img (its
+# network server started at boot, so every machine answers at once) the
 # first time and kept, so a machine keeps its files from one run to the next
 # (-f: fresh disks). With tmux, each machine gets a window of the tmux session
 # `strata-lan` (Ctrl-B N for the next one; Ctrl-B D leaves them running);
@@ -17,7 +18,7 @@
 #     -f       fresh disks
 #     -p PORT  the switch's port (default 8766: the default of -N lan and of
 #              the play page)
-#     -c N     the emulator's cores (default NCORES or 8)
+#     -c N     the emulator's cores (default 12, as make boot)
 #
 # alpha is 10.0.0.1, beta 10.0.0.2, ... At each prompt, e.g. `ping beta.lan`
 # (the first network command starts the network server; `net &` does it
@@ -26,7 +27,7 @@
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 b="$here/${BUILD:-build}"
-n=3; up=""; rtl=0; win=0; fresh=0; port=8766; cores=${NCORES:-8}
+n=3; up=""; rtl=0; win=0; fresh=0; port=8766; cores=12
 while [ $# -gt 0 ]; do
   case $1 in
     -n) n=$2; shift ;;
@@ -41,7 +42,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ "$n" -ge 1 ] && [ "$n" -le 24 ] || { echo "lan.sh: -n is 1..24" >&2; exit 2; }
-for f in strata-emu strata-switch bootrom.stx disk.img; do
+for f in strata-emu strata-switch bootrom.stx disk-lan.img; do
   [ -e "$b/$f" ] || { echo "lan.sh: $b/$f is missing (make all os)" >&2; exit 1; }
 done
 [ $rtl -eq 0 ] || [ -x "$b/strata-rtl" ] || { echo "lan.sh: $b/strata-rtl is missing" >&2; exit 1; }
@@ -64,7 +65,7 @@ i=0
 for name in $names; do
   [ $i -lt "$n" ] || break
   img="$b/lan/$name.img"
-  if [ $fresh -eq 1 ] || [ ! -e "$img" ]; then cp "$b/disk.img" "$img"; fi
+  if [ $fresh -eq 1 ] || [ ! -e "$img" ]; then cp "$b/disk-lan.img" "$img"; fi
   if [ $i -eq 0 ] && [ $rtl -eq 1 ]; then sim="$b/strata-rtl -T virtual"; else sim="$b/strata-emu -c $cores"; fi
   cmd="$sim $g -N lan:127.0.0.1:$port,name=$name,ip=$((i + 1)) -d $img $b/bootrom.stx"
   cmds="$cmds$name	$cmd
