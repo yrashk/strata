@@ -651,11 +651,11 @@ NetServer >> ping [
 NetServer >> ping: args [
     "PING (52): Send an ICMP echo request and wait for the reply. Request: handle: the address; length: the payload's bytes (at most 1400); mode: the timeout in clock ticks (microseconds; 0: one second). Reply: result: the round trip in ticks."
     ^self op: 52 named: 'PING' args: args request: #() reply: #() ]
-NetServer >> connect [
-    "CONNECT: Open a TCP connection, with every request field zero (`connect:` with an empty
+NetServer >> opConnect [
+    "CONNECT: Open a TCP connection, with every request field zero (`opConnect:` with an empty
      Dictionary)."
-    ^self connect: Dictionary new ]
-NetServer >> connect: args [
+    ^self opConnect: Dictionary new ]
+NetServer >> opConnect: args [
     "CONNECT (53): Open a TCP connection. Request: handle: the address; length: the port (1..65535). Reply: result: the socket id, once established."
     ^self op: 53 named: 'CONNECT' args: args request: #() reply: #() ]
 NetServer >> listen [

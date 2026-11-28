@@ -64,6 +64,24 @@ Dev devices             "the platform table"
 File write: 'hello' to: 'note'
 ```
 
+## The network and the LAN
+
+`Net.st`: names and pings (`Net`), TCP and UDP sockets (`TcpSocket`,
+`UdpSocket`) through the network server, and the machines of a switch's
+LAN (`make lan`, `make wlan`, the play page's machines): `Lan` asks the
+switch who is on it, and a `Machine` runs a program there through `on`
+and the machines' swarms (`os/servers/swarm.s`):
+
+```smalltalk
+Lan members                          "every machine, this one marked (here)"
+Lan everywhere: 'ps'                 "a Dictionary: each other machine's name -> its output"
+Lan everywhere: 'cores' do: [:m :out | Transcript show: m name; cr; show: out]
+Lan startEverywhere: 'nav'           "started on each (a window under ws): name -> true"
+(Machine named: 'beta') run: 'ls /etc'
+(Machine named: 'beta') ping         "microseconds, or nil"
+| s | s := TcpSocket connect: 'beta' port: 80. s nextPutAll: 'GET / HTTP/1.0'; nextPutAll: (String with: Character cr with: Character lf with: Character cr with: Character lf). s upToEnd
+```
+
 ## The VM (`vm.s`, `vm-mem.s`, `vm-prim.s`, `vm-data.s`)
 
 A bytecode interpreter in Strata assembly (22 KiB of the program's 32 KiB

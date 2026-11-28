@@ -11,6 +11,7 @@ LineEditor.st
 File.st
 OS.st
 OSServers.st
+Net.st
 Window.st
 UI.st
 Jit.st

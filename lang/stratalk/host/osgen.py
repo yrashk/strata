@@ -32,7 +32,9 @@ REACH = {
     'kernel': (0, None, 0), 'system': (0, None, 0),
 }
 RESERVED = {'class', 'size', 'value', 'name', 'print', 'hash', 'copy', 'error', 'halt', 'yourself',
-            'new', 'initialize', 'default', 'server', 'register', 'index', 'request'}
+            'new', 'initialize', 'default', 'server', 'register', 'index', 'request',
+            'connect', 'disconnect', 'send', 'pack'}   # (OSServer's own: NetServer's CONNECT was
+                                                     #  sent by every request, forever)
 
 
 def selector(opname):

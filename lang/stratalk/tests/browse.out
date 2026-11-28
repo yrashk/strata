@@ -8,8 +8,8 @@
 #ok
 #ok
 #ok
-#('Interval' nil 122)
-#('Interval' 'last' 122)
+#('Interval' nil 128)
+#('Interval' 'last' 128)
 #(2 'isArray')
 'inject:into:'
-122
+128

@@ -28,6 +28,8 @@
 #     `everywhere ps` (beta's processes come back; gamma refuses), and
 #     `everywhere& spin 2 y` (started on beta, whose console shows it; not
 #     on gamma);
+#   - the same from Stratalk (lang/stratalk/kernel/Net.st): Lan others,
+#     Lan everywhere: (each machine's output), Lan startEverywhere:;
 #   - refusals: gamma exports nothing (-5), a machine that does not exist (-4).
 # The checks look for each of those in the consoles.
 #
@@ -79,6 +81,11 @@ forth
 everywhere ps
 everywhere& spin 2 y
 bye
+stratalk
+Lan others
+Lan everywhere: 'seq 2'
+Lan startEverywhere: 'spin 2 w'
+Smalltalk quit
 greet @gamma alpha
 greet @nobody alpha
 EOF
@@ -131,9 +138,14 @@ sed -n '/^--- gamma$/,$p' "$tmp/alpha.out" | grep -q '^on: cannot run it there: 
 check "$tmp/alpha.out" 'beta: started' "everywhere& spin 2 y: started on beta"
 check "$tmp/alpha.out" 'gamma: not started' "everywhere& spin 2 y: not on gamma (it exports nothing)"
 check "$tmp/beta.out" 'yy' "everywhere& spin 2 y: on beta's console"
+check "$tmp/alpha.out" '^OrderedCollection (beta gamma)$' "Stratalk: Lan others"
+check "$tmp/alpha.out" "^Dictionary ('beta'->'1" "Stratalk: Lan everywhere: 'seq 2' (beta's output)"
+check "$tmp/alpha.out" "'gamma'->'on: cannot run it there: -5" "Stratalk: Lan everywhere: gamma's refusal"
+check "$tmp/alpha.out" "^Dictionary ('beta'->true 'gamma'->false)" "Stratalk: Lan startEverywhere:"
+check "$tmp/beta.out" 'ww' "Stratalk: Lan startEverywhere: 'spin 2 w' on beta's console"
 [ $ea -eq 0 ] || { echo "  alpha's exit status: $ea"; fail=1; }
 if [ $fail -eq 0 ]; then
-  printf '%-14s OK    three machines: custom servers (no -s; a 24-byte name), files (at, rcat; ro), processes (on: output, input, status), a far-only program, the lease, everywhere (Forth), refusals\n' swarm
+  printf '%-14s OK    three machines: custom servers (no -s; a 24-byte name), files (at, rcat; ro), processes (on: output, input, status), a far-only program, the lease, everywhere (Forth, Stratalk), refusals\n' swarm
 else
   printf '%-14s FAIL\n' swarm
   for m in alpha beta gamma; do echo "---- $m"; tail -45 "$tmp/$m.out"; done

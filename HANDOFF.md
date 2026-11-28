@@ -543,7 +543,11 @@ beta ps`), `rcat`, `greet @MACHINE [-n SERVER] NAME` (`greetd [SERVER]
 &`); `at` fetches a program only the
 far machine has; `on -c` only starts it there (a window under ws). Forth's
 `everywhere CMD` / `everywhere& CMD` (`lang/forth/lan.fs`) run or start it
-on every other machine of the LAN. Far jobs nobody asks about for 15 s are killed (the
+on every other machine of the LAN; Stratalk's `Lan everywhere:` /
+`Lan startEverywhere:` (`lang/stratalk/kernel/Net.st`, with sockets) the
+same. osgen keeps OSServer's own selectors (connect, disconnect, send,
+pack) out of the generated ones: NetServer's CONNECT had made every
+NetServer request recurse. Far jobs nobody asks about for 15 s are killed (the
 lease); a closed connection takes its jobs and fs handles. Spec
 `os/spec/swarm.toml`, `doc/strataos.md` 2.14. Tests `swarm` (mid, three
 machines) and `swarm-intr` (mid, Ctrl-C through ptys); `make swarm-demo`

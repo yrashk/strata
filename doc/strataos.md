@@ -2709,7 +2709,10 @@ A first cut of `doc/swarm-proposal.md` (its stages 1 and 3, data only):
   no input; `on` exits 0 once it started. Forth's `everywhere CMD` and
   `everywhere& CMD` (`lang/forth/lan.fs`, loaded on demand) do either on
   every other machine of the LAN, as the switch lists them (`everywhere
-  ps`, `everywhere& nav`). `rcat MACHINE PATH`:
+  ps`, `everywhere& nav`), and Stratalk's `Lan everywhere: 'ps'` (each
+  machine's output, a Dictionary) and `Lan startEverywhere: 'nav'`
+  (`lang/stratalk/kernel/Net.st`, with `Net`, `TcpSocket`, `UdpSocket` and
+  `Machine`). `rcat MACHINE PATH`:
   OPEN, READ, CLOSE to MACHINE's fs spelled out. `greet @MACHINE [-n
   SERVER] NAME`: greetd on MACHINE.
 - **Nothing left behind.** A far job belongs to the caller's machine: one
