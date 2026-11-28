@@ -30,6 +30,7 @@
 #     on gamma);
 #   - the same from Stratalk (lang/stratalk/kernel/Net.st): Lan others,
 #     Lan everywhere: (each machine's output), Lan startEverywhere:;
+#   - connections to far swarms close when unused (2 s): none is left;
 #   - refusals: gamma exports nothing (-5), a machine that does not exist (-4).
 # The checks look for each of those in the consoles.
 #
@@ -88,6 +89,9 @@ Lan startEverywhere: 'spin 2 w'
 Smalltalk quit
 greet @gamma alpha
 greet @nobody alpha
+sleep 3
+echo --idle
+netstat
 EOF
 run() { # run NAME LANOPTS
   perl -e 'alarm 170; exec @ARGV' "$b/strata-emu" -c 12 -g none -N "lan:127.0.0.1:$p,name=$1$2,nostart" \
@@ -143,6 +147,8 @@ check "$tmp/alpha.out" "^Dictionary ('beta'->'1" "Stratalk: Lan everywhere: 'seq
 check "$tmp/alpha.out" "'gamma'->'on: cannot run it there: -5" "Stratalk: Lan everywhere: gamma's refusal"
 check "$tmp/alpha.out" "^Dictionary ('beta'->true 'gamma'->false)" "Stratalk: Lan startEverywhere:"
 check "$tmp/beta.out" 'ww' "Stratalk: Lan startEverywhere: 'spin 2 w' on beta's console"
+sed -n '/^--idle/,$p' "$tmp/alpha.out" | grep -q ':5640 *ESTABLISHED' &&
+  { echo "  a connection to a far swarm still open after 3 s unused (net's sockets are few)" | tee -a "$tmp/missing"; fail=1; }
 [ $ea -eq 0 ] || { echo "  alpha's exit status: $ea"; fail=1; }
 if [ $fail -eq 0 ]; then
   printf '%-14s OK    three machines: custom servers (no -s; a 24-byte name), files (at, rcat; ro), processes (on: output, input, status), a far-only program, the lease, everywhere (Forth, Stratalk), refusals\n' swarm
