@@ -405,12 +405,12 @@ pt_skip:                                ; next entry: skip past the name's zero
         addi  t0, t0, 1                 ; ...
         bnez  t4, pt_skip               ; ...
         j     pt_entry                  ; continue
-pt_hit:                                 ; t1 = 1: tools.fs; 2, 3, 4: see.fs, net.fs, udp.fs
+pt_hit:                                 ; t1 = 1: tools.fs; 2..5: see.fs, net.fs, udp.fs, lan.fs
         la    a0, pl_ftools             ; "/tools.fs"
         li    a1, 9                     ; ...
         addi  t1, t1, -1                ; file 1?
         beqz  t1, pt_ret                ; yes
-        addi  t1, t1, -1                ; t1 = 0, 1, 2: the others have 7-byte names,
+        addi  t1, t1, -1                ; t1 = 0..3: the others have 7-byte names,
         slli  t2, t1, 3                 ; one after another from pl_fsee:
         sub   t1, t2, t1                ; t1 * 7
         la    a0, pl_fsee               ; ...

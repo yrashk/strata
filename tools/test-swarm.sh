@@ -24,6 +24,10 @@
 #   - no orphans: `on beta spin &` killed here; within the 15 s lease beta's
 #     swarm kills spin there (beta's ps before and after); (%3: rc started net
 #     and swarm as jobs 1 and 2)
+#   - Forth's words for every other machine of the LAN (lang/forth/lan.fs):
+#     `everywhere ps` (beta's processes come back; gamma refuses), and
+#     `everywhere& spin 2 y` (started on beta, whose console shows it; not
+#     on gamma);
 #   - refusals: gamma exports nothing (-5), a machine that does not exist (-4).
 # The checks look for each of those in the consoles.
 #
@@ -71,6 +75,10 @@ sleep 20
 echo --lease-over
 on beta ps
 echo --end
+forth
+everywhere ps
+everywhere& spin 2 y
+bye
 greet @gamma alpha
 greet @nobody alpha
 EOF
@@ -116,9 +124,16 @@ sed -n '/^--spin-there/,/^--lease-over/p' "$tmp/alpha.out" | grep -q ' spin' ||
 sed -n '/^--lease-over/,/^--end/p' "$tmp/alpha.out" | grep -q ' spin' &&
   { echo "  spin still runs on beta after its on was killed (the lease)" | tee -a "$tmp/missing"; fail=1; }
 [ -n "${KEEP:-}" ] && cp "$tmp"/*.out "$KEEP"/   # (KEEP=DIR: the consoles, to read)
+sed -n '/^--- beta$/,/^--- gamma$/p' "$tmp/alpha.out" | grep -q 'greetd (server)' ||
+  { echo "  everywhere ps: no beta processes under --- beta" | tee -a "$tmp/missing"; fail=1; }
+sed -n '/^--- gamma$/,$p' "$tmp/alpha.out" | grep -q '^on: cannot run it there: -5' ||
+  { echo "  everywhere ps: gamma's refusal missing" | tee -a "$tmp/missing"; fail=1; }
+check "$tmp/alpha.out" 'beta: started' "everywhere& spin 2 y: started on beta"
+check "$tmp/alpha.out" 'gamma: not started' "everywhere& spin 2 y: not on gamma (it exports nothing)"
+check "$tmp/beta.out" 'yy' "everywhere& spin 2 y: on beta's console"
 [ $ea -eq 0 ] || { echo "  alpha's exit status: $ea"; fail=1; }
 if [ $fail -eq 0 ]; then
-  printf '%-14s OK    three machines: custom servers (no -s; a 24-byte name), files (at, rcat; ro), processes (on: output, input, status), a far-only program, the lease, refusals\n' swarm
+  printf '%-14s OK    three machines: custom servers (no -s; a 24-byte name), files (at, rcat; ro), processes (on: output, input, status), a far-only program, the lease, everywhere (Forth), refusals\n' swarm
 else
   printf '%-14s FAIL\n' swarm
   for m in alpha beta gamma; do echo "---- $m"; tail -45 "$tmp/$m.out"; done

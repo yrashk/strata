@@ -21,7 +21,8 @@ and sends back the reply. Any other request comes from a child bound to a machin
 sent to that machine's fs, after BIND (it waits for its BIND up to 3 s, then −1). Memory lent with \
 a request does not cross (LOADIMG, READALL, WRITEALL: −5). The server "swarm" of the far machine \
 answers ops of its own, for `on` and `at`: 90 RUN (data: a command line: the program runs there, \
-its input and output pipes; → a job, 1..4), 91 OUT (handle = job, length = most bytes: its output \
+its input and output pipes; → a job, 1..4; mode bit 0, `on -c`: only started there, → its pid: in a \
+new window, `term CMD`, when ws runs there, else its output on that console and no input), 91 OUT (handle = job, length = most bytes: its output \
 without waiting; 0 at the end, −3 none yet), 92 WAIT (handle = job: its exit status; the reply's \
 mode word is 1 once it has ended), 93 KILL, 94 IN (handle = job, data: bytes for its input → those \
 taken, −3 the pipe is full; no data: its input ends), 95 SIGNAL (an interrupt: Ctrl-C), 96 GONE \

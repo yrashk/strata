@@ -541,7 +541,9 @@ machine: `at beta ls /etc`), `on MACHINE CMD` (runs there: standard input
 and output passed, Ctrl-C an interrupt there, a second one a kill; `on
 beta ps`), `rcat`, `greet @MACHINE [-n SERVER] NAME` (`greetd [SERVER]
 &`); `at` fetches a program only the
-far machine has. Far jobs nobody asks about for 15 s are killed (the
+far machine has; `on -c` only starts it there (a window under ws). Forth's
+`everywhere CMD` / `everywhere& CMD` (`lang/forth/lan.fs`) run or start it
+on every other machine of the LAN. Far jobs nobody asks about for 15 s are killed (the
 lease); a closed connection takes its jobs and fs handles. Spec
 `os/spec/swarm.toml`, `doc/strataos.md` 2.14. Tests `swarm` (mid, three
 machines) and `swarm-intr` (mid, Ctrl-C through ptys); `make swarm-demo`

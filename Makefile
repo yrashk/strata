@@ -630,7 +630,7 @@ $(BUILD)/src/as.s: os/progs/as.s $(call recipe-stamp,ASSRC_CMD)
 FORTH_DISK := $(BUILD)/prog/forth lang/forth/core.fs lang/forth/tools.fs lang/forth/see.fs \
               $(wildcard lang/forth/demos/*.fs)
 # the network words (loaded on demand, like tools.fs) and the web server built on them
-FORTH_DISK += lang/forth/net.fs lang/forth/udp.fs lang/forth/httpd.fs lang/forth/httpd-ps.fs
+FORTH_DISK += lang/forth/net.fs lang/forth/udp.fs lang/forth/lan.fs lang/forth/httpd.fs lang/forth/httpd-ps.fs
 # the editor, with its keyword tables
 FORTH_DISK += lang/forth/vi.fs lang/forth/vi-text.fs lang/forth/vi-edit.fs $(BUILD)/forth-os/vi-syntax.fs
 # the ports of os/progs, with their library and loader: one file
@@ -658,7 +658,7 @@ DISK_ARGS := -t doc $(filter-out %/rc %/resolv,$(OS_FILES)) -t etc $(filter %/rc
              lang/forth/vi.fs lang/forth/vi-text.fs lang/forth/vi-edit.fs $(BUILD)/forth-os/vi-syntax.fs \
              $(BUILD)/forth-os/progs.pk \
              $(wildcard lang/forth/demos/*.fs) \
-             lang/forth/net.fs lang/forth/udp.fs lang/forth/httpd-ps.fs lang/forth/httpd.fs
+             lang/forth/net.fs lang/forth/udp.fs lang/forth/lan.fs lang/forth/httpd-ps.fs lang/forth/httpd.fs
 # kira and its data (tagged ws: the program opens /ws/kira.dat)
 DISK_FILES += $(BUILD)/prog/kira $(KIRA_DAT)
 DISK_ARGS  += -t bin $(BUILD)/prog/kira -t ws $(KIRA_DAT)

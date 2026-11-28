@@ -2703,7 +2703,13 @@ A first cut of `doc/swarm-proposal.md` (its stages 1 and 3, data only):
   `on beta wc < FILE`; at its end CMD's input ends), prints what comes out
   and exits with what the shell would give CMD's status (130 killed). Ctrl-C
   is an interrupt for CMD there (SIGNAL: a program that catches it, such as
-  `ping`, ends as it chooses); a second one kills it. `rcat MACHINE PATH`:
+  `ping`, ends as it chooses); a second one kills it. `on -c MACHINE CMD`
+  only starts CMD there (RUN mode bit 0): in a new window of its screen
+  when ws runs there (`term CMD`), else with its output on its console and
+  no input; `on` exits 0 once it started. Forth's `everywhere CMD` and
+  `everywhere& CMD` (`lang/forth/lan.fs`, loaded on demand) do either on
+  every other machine of the LAN, as the switch lists them (`everywhere
+  ps`, `everywhere& nav`). `rcat MACHINE PATH`:
   OPEN, READ, CLOSE to MACHINE's fs spelled out. `greet @MACHINE [-n
   SERVER] NAME`: greetd on MACHINE.
 - **Nothing left behind.** A far job belongs to the caller's machine: one
