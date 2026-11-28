@@ -7,8 +7,10 @@
 # `strata-lan` (Ctrl-B N for the next one; Ctrl-B D leaves them running);
 # without it, the command lines are printed, one per terminal.
 #
-#   tools/lan.sh [-n N] [-r] [-w] [-f] [-p PORT] [-c CORES]
+#   tools/lan.sh [-n N] [-u] [-r] [-w] [-f] [-p PORT] [-c CORES]
 #     -n N     machines (default 3, at most 24)
+#     -u       the switch's NAT uplink: the machines reach the real network
+#              (10.0.2.2 is this computer; only when this starts the switch)
 #     -r       the first machine is the RTL simulator (slow: about half a
 #              minute to the prompt), the others the emulator
 #     -w       a window (the framebuffer) for each machine; else console only
@@ -24,16 +26,17 @@
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 b="$here/${BUILD:-build}"
-n=3; rtl=0; win=0; fresh=0; port=8766; cores=${NCORES:-8}
+n=3; up=""; rtl=0; win=0; fresh=0; port=8766; cores=${NCORES:-8}
 while [ $# -gt 0 ]; do
   case $1 in
     -n) n=$2; shift ;;
+    -u) up="-n" ;;
     -r) rtl=1 ;;
     -w) win=1 ;;
     -f) fresh=1 ;;
     -p) port=$2; shift ;;
     -c) cores=$2; shift ;;
-    *) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
   esac
   shift
 done
@@ -48,7 +51,7 @@ mkdir -p "$b/lan"
 # the switch, unless one already listens there (it stays until stopped:
 # pkill -f "strata-switch -a 127.0.0.1 -p $port")
 if ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && ! nc -z 127.0.0.1 "$port" 2>/dev/null; then
-  nohup "$b/strata-switch" -a 127.0.0.1 -p "$port" >"$b/lan/switch.log" 2>&1 &
+  nohup "$b/strata-switch" -a 127.0.0.1 -p "$port" $up >"$b/lan/switch.log" 2>&1 &
   echo "lan.sh: a switch on 127.0.0.1:$port (log: $b/lan/switch.log; pages: ws://127.0.0.1:$port/)"
   sleep 0.3
 else

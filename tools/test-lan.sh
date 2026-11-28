@@ -14,20 +14,29 @@
 #           number, and is 10.0.0.3 again (its name keeps its number).
 #  lan-rtl  (-r) an emulator and the RTL simulator: the RTL machine pings
 #           alpha.lan and sends a line through alpha's tcpecho.
+#  lan-nat  (-n) a switch with the NAT uplink (-n, -f HOSTPORT:beta:80) and
+#           tools/net-echo.py on 127.0.0.1, offline: alpha and beta at the same
+#           time each ping the gateway (10.0.2.2), send a line through the
+#           host's TCP echo and a datagram through its UDP echo, and still
+#           reach each other by name; three host connections to 127.0.0.1:
+#           HOSTPORT reach beta's tcpecho on port 80; gamma, in another room,
+#           gets no uplink. Needs python3 (else skipped).
 #
 # The checks look for each of those in the consoles.
 #
-#   tools/test-lan.sh [-r] build/bootrom.stx build/disk.img
+#   tools/test-lan.sh [-r | -n] build/bootrom.stx build/disk.img
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
 b="$here/${BUILD:-build}"
 n=${NCORES:-8}
-rtl=0
+rtl=0 nat=0
 if [ "${1:-}" = "-r" ]; then rtl=1; shift; fi
+if [ "${1:-}" = "-n" ]; then nat=1; shift; fi
 tmp=$(mktemp -d)
 export TMPDIR="$tmp"                    # (where alpha's switch writes its log)
 # (a range of its own: tools/test-lan-switch.py takes 50000..57499)
-if [ $rtl -eq 0 ]; then p=$((57500 + $$ % 1000)); else p=$((58500 + $$ % 1000)); fi
+if [ $nat -eq 1 ]; then p=$((59500 + $$ % 100 * 4))
+elif [ $rtl -eq 0 ]; then p=$((57500 + $$ % 1000)); else p=$((58500 + $$ % 1000)); fi
 cleanup() {
   pkill -f "strata-switch -a 127.0.0.1 -p $p " 2>/dev/null
   rm -rf "$tmp"
@@ -55,6 +64,59 @@ joined() { # joined FILE: the machine has its welcome, within 20 s
   return 1
 }
 rom=$1 disk=$2
+
+if [ $nat -eq 1 ]; then
+  command -v python3 >/dev/null 2>&1 || { printf '%-14s SKIP  (needs python3)\n' lan-nat; exit 0; }
+  tp=$((p + 1)) up=$((p + 2)) fp=$((p + 3))
+  python3 "$here/tools/net-echo.py" serve "$tp" "$up" &
+  pe=$!
+  "$b/strata-switch" -a 127.0.0.1 -p "$p" -n -f "$fp:beta:80" 2>"$tmp/switch.log" &
+  ps_=$!
+  for who in alpha beta; do
+    {
+      printf 'ping -c 2 10.0.2.2\n'          # (starts the network server; not a job, so wait does not wait for it)
+      printf 'echo hello nat from %s | nc 10.0.2.2 %s\n' "$who" "$tp"
+      printf 'echo dgram from %s | nc -u 10.0.2.2 %s\n' "$who" "$up"
+      [ $who = alpha ] && printf 'ping -c 2 beta.lan\n' || printf 'ping -c 2 alpha.lan\n'
+      [ $who = beta ] && printf 'tcpecho 80 3 &\nwait\necho inbound done\n'
+    } >"$tmp/$who.txt"
+  done
+  printf 'ping -c 1 10.0.2.2\n' >"$tmp/gamma.txt"
+  emu alpha ",ip=1,nostart" 300 &
+  pa=$!
+  emu beta ",ip=2,nostart" 300 &
+  pb=$!
+  emu gamma ",room=red,nostart" 300 &
+  pg=$!
+  joined "$tmp/beta.out" || { echo "  beta never joined"; fail=1; }
+  for i in 1 2 3; do
+    python3 "$here/tools/net-echo.py" client "$fp" "hello inbound $i" 120 >>"$tmp/fwd.out" 2>&1
+  done
+  wait $pa; ea=$?
+  wait $pb; eb=$?
+  wait $pg; eg=$?
+  kill $pe $ps_ 2>/dev/null; wait $pe $ps_ 2>/dev/null
+  for who in alpha beta; do
+    check "$tmp/$who.out" '^--- 10.0.2.2: 2 sent, 2 received' "$who's pings to the gateway"
+    check "$tmp/$who.out" "^hello nat from $who\$" "$who's line through the host's TCP echo"
+    check "$tmp/$who.out" "^from 10.0.2.2:$up: dgram from $who" "$who's datagram through the host's UDP echo"
+    check "$tmp/$who.out" 'all cores halted' "$who halted"
+  done
+  check "$tmp/alpha.out" '^64 bytes from 10.0.0.2: seq=1 ' "alpha reaches beta by name"
+  check "$tmp/beta.out" '^64 bytes from 10.0.0.1: seq=1 ' "beta reaches alpha by name"
+  check "$tmp/beta.out" '^inbound done' "beta's tcpecho served the three forwarded connections"
+  for i in 1 2 3; do check "$tmp/fwd.out" "^hello inbound $i\$" "host connection $i to beta through -f $fp:beta:80"; done
+  check "$tmp/gamma.out" '^--- 10.0.2.2: 1 sent, 0 received' "no uplink for a member of another room"
+  [ $ea -eq 0 ] && [ $eb -eq 0 ] && [ $eg -eq 0 ] || { echo "  exit status: alpha $ea, beta $eb, gamma $eg"; fail=1; }
+  if [ $fail -eq 0 ]; then
+    printf '%-14s OK    two machines through the switch'"'"'s NAT at once: ping, TCP, UDP; 3 forwarded connections; rooms kept out\n' lan-nat
+  else
+    printf '%-14s FAIL\n' lan-nat
+    for m in alpha beta gamma; do echo "---- $m"; tail -25 "$tmp/$m.out"; done
+    echo "---- host connections"; cat "$tmp/fwd.out"; echo "---- the switch's log"; cat "$tmp/switch.log"
+  fi
+  exit $fail
+fi
 
 if [ $rtl -eq 1 ]; then
   cat >"$tmp/alpha.txt" <<'EOF'

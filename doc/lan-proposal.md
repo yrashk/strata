@@ -1,8 +1,9 @@
 # Many StrataOS machines on one network: survey and plan
 
-Status: a proposal, of which steps 1 and 2 of the plan are built: the switch
-(`tools/strata-switch.c`, test `lan-switch`) and the simulators' `-N lan`
-with `tools/lan.sh` (tests `lan`, `lan-rtl`). Nothing else under "Design" or
+Status: a proposal, of which steps 1 to 3 of the plan are built: the switch
+(`tools/strata-switch.c`, test `lan-switch`), the simulators' `-N lan`
+with `tools/lan.sh` (tests `lan`, `lan-rtl`), and the NAT shared by several
+machines, the switch's uplink (`-n`, test `lan-nat`). Nothing else under "Design" or
 "Plan" is implemented yet. The survey describes the tree at commit 6b5059d
 (2026-11-27).
 
@@ -264,6 +265,17 @@ test) and lands on its own.
    *Test `lan-nat`* (mid): two guests at once through the uplink to
    `tools/net-echo.py`, DNS through it, `fwd=` to a named guest; `test-net`
    part 3 unchanged.
+   *Done (2026-11-28):* `strata-switch -n [-R] [-f HOSTPORT:GUEST:GUESTPORT]`.
+   `netnat.h` already kept the guest's address with every flow; what changed
+   is that each ping leaves with a sequence number of the NAT's own (two
+   guests pinging one host no longer mix), a forward can name its guest
+   (`nat_fwd_to`), and the tables can be made larger by the embedder. The
+   uplink serves only the default room (two rooms can both have a
+   10.0.0.1, which the NAT could not tell apart), and 10.0.0.0/24 never goes
+   out. Not tested: DNS through the uplink and pings to the Internet (the
+   tests run offline); members on other computers (`-R`). `netrelay` stays
+   its own program: the play page's relay mode sends packets without a
+   hello, and step 4 changes that page anyway.
 4. **`switch.js` and the page.** The switch in JS; *test `lan-switch-js`*
    runs step 1's script against it under Node and requires the same output
    (the two implementations agree). Then the page: "Add a machine", the

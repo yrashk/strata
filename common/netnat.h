@@ -31,7 +31,15 @@
  * ICMP echo: through an unprivileged ICMP datagram socket (macOS allows it;
  *   Linux when net.ipv4.ping_group_range includes the user's group). Without
  *   one, echo requests to the Internet are dropped (pings to 10.0.2.2/.3 are
- *   answered by the NAT itself).
+ *   answered by the NAT itself). Each request leaves with a sequence number
+ *   of the NAT's own, so two guests' pings of one host do not mix.
+ *
+ * Several guests: every flow, connection and ping remembers its guest's
+ *   address, and what comes back goes to that address (the embedder's out()
+ *   delivers it; tools/strata-switch.c passes it to the member that has it).
+ *   An inbound forward goes to the guest last seen, unless nat_fwd_to is set:
+ *   then it names the guest for the forwarded host port (0: nobody now; the
+ *   connection is closed).
  *
  * Virtual connections: the embedder itself can be the host end of an inbound
  * connection (the browser's page showing the guest's web server: no host
@@ -64,10 +72,16 @@
 #include <sys/socket.h>
 
 #define NAT_MTU 1500
-#define NAT_UDP 32            /* UDP flows */
+#ifndef NAT_UDP
+#define NAT_UDP 32            /* UDP flows (an embedder with many guests may want more: define it first) */
+#endif
+#ifndef NAT_TCP
 #define NAT_TCP 16            /* TCP connections */
+#endif
 #define NAT_FWD 8             /* inbound forwards */
+#ifndef NAT_PING
 #define NAT_PING 16           /* echo requests in flight */
+#endif
 #define NAT_TXCAP 65536       /* bytes from the host kept per connection until the guest has them */
 #define NAT_MSS 1024          /* segments toward the guest (its MSS caps it further) */
 #define NAT_UDP_IDLE 60
@@ -259,6 +273,7 @@ static NatTcp nat_tcp[NAT_TCP];
 typedef struct { int fd; uint16_t hport, gport; } NatFwd;
 static NatFwd nat_fwd[NAT_FWD];
 static int nat_nfwd;
+static uint32_t (*nat_fwd_to)(unsigned hport); /* the guest of a forward (NULL: the guest last seen) */
 static uint16_t nat_eport = 40000;
 
 /* The host end of a connection: a socket, or a virtual one's buffers. */
@@ -482,6 +497,8 @@ static inline void nat_fwd_poll(void) {
     for (;;) {
       int fd = accept(nat_fwd[i].fd, NULL, NULL);
       if (fd < 0) break;
+      uint32_t gip = nat_fwd_to ? nat_fwd_to(nat_fwd[i].hport) : nat_guest;
+      if (!gip) { close(fd); continue; }               /* (nobody to take it now) */
       NatTcp *c = nat_tcp_new();
       if (!c) { close(fd); break; }
       nat_nonblock(fd);
@@ -489,7 +506,7 @@ static inline void nat_fwd_poll(void) {
       setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
       c->fd = fd;
       c->inbound = true;
-      c->gip = nat_guest; c->gport = nat_fwd[i].gport;
+      c->gip = gip; c->gport = nat_fwd[i].gport;
       c->dip = NAT_GW; c->dport = nat_eport;
       nat_eport = nat_eport == 60999 ? 40000 : nat_eport + 1;
       c->st = NT_SYNSENT;
@@ -542,23 +559,25 @@ static inline void nat_tcp_poll(void) {
 }
 
 /* ------------------------------------------------------------ ICMP echo */
-typedef struct { bool on; uint32_t gip, dip; uint16_t id, seq; uint64_t at; } NatPing;
+typedef struct { bool on; uint32_t gip, dip; uint16_t id, seq, ours; uint64_t at; } NatPing;
 static NatPing nat_ping[NAT_PING];
+static uint16_t nat_pseq = 1;                /* the sequence numbers the requests leave with */
 static int nat_icmpfd = -2; /* -2: not tried yet, -1: not available */
 
-static inline void nat_echo_reply(uint32_t src, uint32_t dst, const uint8_t *m, unsigned n, uint16_t id) {
+static inline void nat_echo_reply(uint32_t src, uint32_t dst, const uint8_t *m, unsigned n, uint16_t id, uint16_t seq) {
   static uint8_t p[NAT_MTU];
   if (n < 8 || n > NAT_MTU - 20) return;
   memcpy(p + 20, m, n);
   p[20] = 0; p[21] = 0;
   nat_put16(p + 24, id);
+  nat_put16(p + 26, seq);
   nat_put16(p + 22, 0);
   nat_put16(p + 22, nat_fold(nat_sum(p + 20, n, 0)));
   nat_ip_out(p, 1, src, dst, n);
 }
 static inline void nat_icmp_in(uint32_t src, uint32_t dst, const uint8_t *m, unsigned n) {
   if (n < 8 || m[0] != 8) return;
-  if (dst == NAT_GW || dst == NAT_DNS) { nat_echo_reply(dst, src, m, n, nat_be16(m + 4)); return; }
+  if (dst == NAT_GW || dst == NAT_DNS) { nat_echo_reply(dst, src, m, n, nat_be16(m + 4), nat_be16(m + 6)); return; }
   if (nat_icmpfd == -2) {
     nat_icmpfd = socket(AF_INET, SOCK_DGRAM, IPPROTO_ICMP);
     if (nat_icmpfd >= 0) nat_nonblock(nat_icmpfd);
@@ -568,9 +587,17 @@ static inline void nat_icmp_in(uint32_t src, uint32_t dst, const uint8_t *m, uns
   NatPing *s = &nat_ping[0];                 /* a free slot, or the oldest */
   for (int i = 0; i < NAT_PING && s->on; i++)
     if (!nat_ping[i].on || nat_ping[i].at < s->at) s = &nat_ping[i];
-  *s = (NatPing){true, src, dst, nat_be16(m + 4), nat_be16(m + 6), nat_ms()};
+  if (n > NAT_MTU) return;
+  uint16_t ours = nat_pseq++;
+  if (!nat_pseq) nat_pseq = 1;
+  *s = (NatPing){true, src, dst, nat_be16(m + 4), nat_be16(m + 6), ours, nat_ms()};
+  uint8_t q[NAT_MTU];                        /* the request with our sequence number */
+  memcpy(q, m, n);
+  nat_put16(q + 6, ours);
+  nat_put16(q + 2, 0);
+  nat_put16(q + 2, nat_fold(nat_sum(q, n, 0)));
   struct sockaddr_in a = nat_sa(dst, 0);
-  (void)!sendto(nat_icmpfd, m, n, 0, (struct sockaddr *)&a, sizeof a);
+  (void)!sendto(nat_icmpfd, q, n, 0, (struct sockaddr *)&a, sizeof a);
 }
 static inline void nat_icmp_poll(void) {
   if (nat_icmpfd < 0) return;
@@ -587,9 +614,9 @@ static inline void nat_icmp_poll(void) {
     uint16_t seq = nat_be16(m + 6);
     for (int i = 0; i < NAT_PING; i++) {
       NatPing *s = &nat_ping[i];
-      if (s->on && s->dip == from && s->seq == seq) {
+      if (s->on && s->dip == from && s->ours == seq) {
         s->on = false;
-        nat_echo_reply(from, s->gip, m, (unsigned)n, s->id);
+        nat_echo_reply(from, s->gip, m, (unsigned)n, s->id, s->seq);
         break;
       }
     }

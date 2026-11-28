@@ -475,7 +475,10 @@ StrataOS's `net` takes 10.0.0.n from STATUS with no change to the OS; with no
 switch at a loopback address the simulator starts one (it exits a minute
 after its last member). `make lan N=3` (`tools/lan.sh`) runs alpha, beta,
 gamma, ... in tmux windows with disks kept in `build/lan/`. Tests `lan`
-(mid: three emulators) and `lan-rtl` (full: the emulator and the RTL).
+(mid: three emulators) and `lan-rtl` (full: the emulator and the RTL). Step 3:
+the switch's NAT uplink, `strata-switch -n [-f HOSTPORT:GUEST:GUESTPORT]`,
+shared by every member of the default room that joined from this computer
+(test `lan-nat`, mid).
 
 ## Open work
 

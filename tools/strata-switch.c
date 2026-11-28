@@ -6,6 +6,7 @@
  *
  *   strata-switch [-a ADDRESS] [-p PORT] [-t TOKEN] [-i IDLE] [-k KEEP]
  *                 [-x EXIT] [-r PACKETS] [-b BYTES] [-q]
+ *                 [-n [-R] [-f HOSTPORT:GUEST:GUESTPORT]...]
  *
  *   -a, -p  where it listens: UDP (the simulators) and TCP for WebSocket
  *           (pages), both on ADDRESS:PORT (default 127.0.0.1:8766)
@@ -17,6 +18,15 @@
  *   -r, -b  per member, packets and bytes a second it may send (default
  *           20000 and 50000000); what is over is dropped and counted
  *   -q      no log of members joining and leaving
+ *   -n      the NAT uplink (common/netnat.h): what members send to addresses
+ *           outside the LAN leaves through this host's sockets, as with the
+ *           simulators' -N nat (10.0.2.2 is this host, 10.0.2.3 DNS, other
+ *           addresses the real ones). Only for members of the default room
+ *           (rooms may repeat addresses) that joined from this computer
+ *   -R      the uplink for members on other computers too: they then reach
+ *           whatever this host reaches. Think before giving it.
+ *   -f      (with -n) connections to 127.0.0.1:HOSTPORT go to GUESTPORT of
+ *           the member GUEST (a name, or a number), whoever has it then
  *   SIGUSR1 prints the members and their counters.
  *
  * Messages: one UDP datagram or one binary WebSocket message each. An IPv4
@@ -40,8 +50,11 @@
  *     asker; switch -> 10.0.0.62; another NAME.lan: no such name; any other
  *     name: refused (no uplink yet), at once;
  *   - 10.0.0.62, the switch itself, answers pings;
+ *   - with the uplink (-n): anything else outside 10.0.0.0/24, and DNS
+ *     queries for names that are not the LAN's, go out through the NAT;
  *   - a TCP SYN to an address nobody has is answered with a RST (refused at
  *     once, not after the guest's timeouts); anything else is dropped.
+ *     10.0.0.0/24 is the LAN's own: it never goes out.
  * No dependencies: `make build/strata-switch` (part of `make all`). */
 #include <errno.h>
 #include <poll.h>
@@ -58,6 +71,10 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 
+#define NAT_TCP 64              /* (the NAT's tables: for many guests) */
+#define NAT_UDP 128
+#define NAT_PING 64
+#include "../common/netnat.h"
 #include "../common/wskey.h"
 
 #define SW_MEMBERS 256          /* members in all rooms */
@@ -85,7 +102,8 @@ typedef struct {
   uint64_t seen;                /* ms: last message */
   double tp, tb;                /* rate: packets and bytes it may still send */
   uint64_t tms;
-  uint64_t in, out, drop, spoof;
+  uint64_t in, out, drop, spoof, up;
+  bool local;                   /* it joined from this computer */
 } Member;
 static Member mem[SW_MEMBERS];
 
@@ -98,6 +116,10 @@ static unsigned idle_s = 60, keep_s = 600, exit_s = 0;
 static double rate_p = 20000, rate_b = 50e6;
 static bool quiet;
 static volatile sig_atomic_t dump;
+static bool uplink, uplink_remote;
+typedef struct { unsigned hport, gport; char guest[SW_NAME + 1]; } Fwd;
+static Fwd fwds[8];
+static int nfwds;
 
 static uint64_t now_ms(void) {
   struct timespec t;
@@ -212,8 +234,9 @@ static void announce(const char *room) {
 }
 
 static void counters(const Member *m, const char *what) {
-  fprintf(stderr, "strata-switch: %s %s: %llu in, %llu out, %llu dropped, %llu spoofed\n", who(m), what,
-          (unsigned long long)m->in, (unsigned long long)m->out, (unsigned long long)m->drop, (unsigned long long)m->spoof);
+  fprintf(stderr, "strata-switch: %s %s: %llu in, %llu out, %llu dropped, %llu spoofed, %llu through the uplink\n", who(m), what,
+          (unsigned long long)m->in, (unsigned long long)m->out, (unsigned long long)m->drop, (unsigned long long)m->spoof,
+          (unsigned long long)m->up);
 }
 
 static void leave(Member *m, const char *why) {
@@ -329,6 +352,28 @@ static void hello(Member *m, const uint8_t *d, unsigned n) {
   announce(m->room);
 }
 
+/* ------------------------------------------------------------ the uplink */
+static bool uplink_for(const Member *m) { return uplink && !m->room[0] && (m->local || uplink_remote); }
+/* The NAT's packets: to the member of the default room that has the address. */
+static void nat_to_member(const uint8_t *p, unsigned n) {
+  if (n < 20) return;
+  uint32_t dst = be32(p + 16);
+  if ((dst & 0xffffff00u) != SW_NET) return;
+  Member *m = member_at("", (int)(dst & 255));
+  if (m && uplink_for(m)) deliver(m, p, n);
+}
+static int nat_room_any(void) { return 16; }   /* (members' queues are theirs: TCP copes with drops) */
+/* A forward's guest, now: its address, or 0 (nobody has it, or no uplink for it). */
+static uint32_t fwd_guest(unsigned hport) {
+  for (int i = 0; i < nfwds; i++) {
+    if (fwds[i].hport != hport) continue;
+    const char *g = fwds[i].guest;
+    Member *m = g[0] >= '0' && g[0] <= '9' ? member_at("", atoi(g)) : member_named("", g);
+    return m && uplink_for(m) ? addr_of(m->n) : 0;
+  }
+  return 0;
+}
+
 /* ------------------------------------------------------------ the switch's own answers */
 /* An IPv4 header from src to dst with protocol pr, total length t, into r. */
 static void ip_head(uint8_t *r, uint32_t src, uint32_t dst, uint8_t pr, unsigned t) {
@@ -367,23 +412,24 @@ static void echo(Member *m, const uint8_t *p, unsigned hl, unsigned tl) {
   deliver(m, r, t);
 }
 
-/* A DNS query (UDP datagram at p + hl) to an address that is not a member. */
-static void dns(Member *m, const uint8_t *p, unsigned hl, unsigned tl) {
+/* A DNS query (UDP datagram at p + hl) to an address that is not a member:
+ * answered here, or false when it is for the uplink to take. */
+static bool dns(Member *m, const uint8_t *p, unsigned hl, unsigned tl) {
   const uint8_t *u = p + hl, *q = u + 8;
   unsigned ul = be16(u + 4);
-  if (ul < 8 || hl + ul > tl) return;
+  if (ul < 8 || hl + ul > tl) return true;
   unsigned n = ul - 8;
-  if (n < 17 || (q[2] & 0x80)) return;                  /* a query, with a question */
+  if (n < 17 || (q[2] & 0x80)) return true;             /* a query, with a question */
   char name[256];
   unsigned o = 12, k = 0;
   while (o < n && q[o]) {
     unsigned l = q[o++];
-    if (l > 63 || o + l > n || k + l + 2 >= sizeof name) return;
+    if (l > 63 || o + l > n || k + l + 2 >= sizeof name) return true;
     if (k) name[k++] = '.';
     for (unsigned i = 0; i < l; i++) { char c = (char)q[o++]; name[k++] = c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
   }
   name[k] = 0;
-  if (o + 5 > n) return;
+  if (o + 5 > n) return true;
   unsigned qend = o + 5, qtype = be16(q + o + 1);
   bool lan = k >= 4 && !strcmp(name + k - 4, ".lan");
   if (lan) name[k - 4] = 0;
@@ -395,9 +441,10 @@ static void dns(Member *m, const uint8_t *p, unsigned hl, unsigned tl) {
     else { Member *t = member_named(m->room, name); if (t) a = addr_of(t->n); }
   }
   rcode = a ? 0 : lan ? 3 : 5;                          /* found; no such name; refused (no uplink) */
+  if (rcode == 5 && uplink_for(m) && (be32(p + 16) & 0xffffff00u) != SW_NET) return false; /* a real name: out */
   uint8_t r[SW_MTU];
   uint8_t *ru = r + 20, *rq = ru + 8;
-  if (qend > SW_MTU - 28 - 16) return;
+  if (qend > SW_MTU - 28 - 16) return true;
   memcpy(rq, q, qend);
   rq[2] = (uint8_t)(0x80 | 0x04 | (q[2] & 1));          /* a response, authoritative, RD as asked */
   rq[3] = (uint8_t)(0x80 | rcode);                      /* RA */
@@ -415,6 +462,7 @@ static void dns(Member *m, const uint8_t *p, unsigned hl, unsigned tl) {
   put16(ru + 4, w + 8); put16(ru + 6, 0);               /* (no UDP checksum) */
   ip_head(r, be32(p + 16), be32(p + 12), 17, 28 + w);   /* from the address that was asked */
   deliver(m, r, 28 + w);
+  return true;
 }
 
 /* ------------------------------------------------------------ a member's packet */
@@ -445,7 +493,8 @@ static void packet(Member *m, const uint8_t *p, unsigned n) {
   if (dst == addr_of(SW_SELF)) {
     if (p[9] == 1) { echo(m, p, hl, tl); return; }
   }
-  if (p[9] == 17 && tl >= hl + 8 && be16(p + hl + 2) == 53) { dns(m, p, hl, tl); return; }
+  if (p[9] == 17 && tl >= hl + 8 && be16(p + hl + 2) == 53 && dns(m, p, hl, tl)) return;
+  if ((dst & 0xffffff00u) != SW_NET && uplink_for(m)) { m->up++; nat_input(p, tl); return; } /* (the LAN never goes out) */
   if (p[9] == 6) { refuse(m, p, hl, tl); return; }
   m->drop++;                                            /* nobody there */
 }
@@ -557,6 +606,7 @@ static void udp_read(void) {
       m->kind = M_UDP;
       m->fd = -1;
       m->ua = a;
+      m->local = (ntohl(a.sin_addr.s_addr) >> 24) == 127;
     }
     message(m, b, (unsigned)r);
   }
@@ -572,6 +622,8 @@ int main(int argc, char **argv) {
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
     if (!strcmp(a, "-q")) { quiet = true; continue; }
+    if (!strcmp(a, "-n")) { uplink = true; continue; }
+    if (!strcmp(a, "-R")) { uplink_remote = true; continue; }
     if (!v) goto usage;
     i++;
     if (!strcmp(a, "-p")) port = (unsigned)atoi(v);
@@ -582,9 +634,17 @@ int main(int argc, char **argv) {
     else if (!strcmp(a, "-x")) exit_s = (unsigned)atoi(v);
     else if (!strcmp(a, "-r")) rate_p = atof(v);
     else if (!strcmp(a, "-b")) rate_b = atof(v);
-    else goto usage;
+    else if (!strcmp(a, "-f")) {
+      Fwd f;
+      memset(&f, 0, sizeof f);
+      char g[64];
+      if (nfwds == 8 || sscanf(v, "%u:%63[^:]:%u", &f.hport, g, &f.gport) != 3 || !f.hport || f.hport > 65535 || !f.gport ||
+          f.gport > 65535) goto usage;
+      clean((const uint8_t *)g, (unsigned)strlen(g), f.guest, SW_NAME);
+      fwds[nfwds++] = f;
+    } else goto usage;
   }
-  if (!port || port > 65535 || rate_p < 1 || rate_b < SW_MTU || !idle_s) goto usage;
+  if (!port || port > 65535 || rate_p < 1 || rate_b < SW_MTU || !idle_s || ((uplink_remote || nfwds) && !uplink)) goto usage;
   struct sockaddr_in sa;
   memset(&sa, 0, sizeof sa);
   sa.sin_family = AF_INET;
@@ -605,6 +665,16 @@ int main(int argc, char **argv) {
   fcntl(udpfd, F_SETFL, fcntl(udpfd, F_GETFL) | O_NONBLOCK);
   fcntl(lsfd, F_SETFL, fcntl(lsfd, F_GETFL) | O_NONBLOCK);
   for (int i = 0; i < SW_MEMBERS; i++) mem[i].fd = -1;
+  if (uplink) {
+    nat_init(nat_to_member, nat_room_any);
+    nat_fwd_to = fwd_guest;
+    for (int i = 0; i < nfwds; i++) {
+      if (!nat_forward(fwds[i].hport, fwds[i].gport)) return 1;
+      fprintf(stderr, "strata-switch: 127.0.0.1:%u -> %s, port %u\n", fwds[i].hport, fwds[i].guest, fwds[i].gport);
+    }
+    fprintf(stderr, "strata-switch: the NAT uplink is on for members %s (10.0.2.2 is this host, DNS 10.0.2.3)\n",
+            uplink_remote ? "anywhere: they reach what this host reaches" : "on this computer");
+  }
   fprintf(stderr, "strata-switch: on %s:%u (UDP for the simulators: -N lan:%s:%u; pages: ws://%s:%u/)%s\n", addr, port, addr,
           port, addr, port, token ? "; a token is needed" : "");
   uint64_t empty_since = now_ms();
@@ -615,7 +685,7 @@ int main(int argc, char **argv) {
     pf[1] = (struct pollfd){lsfd, POLLIN, 0};
     for (int i = 0; i < SW_MEMBERS; i++)
       if (mem[i].kind == M_WS) { pf[np] = (struct pollfd){mem[i].fd, (short)(POLLIN | (mem[i].ol ? POLLOUT : 0)), 0}; map[np++] = i; }
-    poll(pf, (nfds_t)np, 200);
+    poll(pf, (nfds_t)np, uplink ? 10 : 200);   /* (the NAT's sockets are polled below) */
     if (pf[0].revents & POLLIN) udp_read();
     if (pf[1].revents & POLLIN) {
       for (;;) {
@@ -624,6 +694,9 @@ int main(int argc, char **argv) {
         Member *m = NULL;
         for (int i = 0; i < SW_MEMBERS && !m; i++) if (!mem[i].kind) m = &mem[i];
         if (!m) { close(fd); continue; }
+        struct sockaddr_in pa;
+        socklen_t pl = sizeof pa;
+        bool local = getpeername(fd, (struct sockaddr *)&pa, &pl) == 0 && (ntohl(pa.sin_addr.s_addr) >> 24) == 127;
         fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 #ifdef SO_NOSIGPIPE
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
@@ -631,6 +704,7 @@ int main(int argc, char **argv) {
         memset(m, 0, sizeof *m);
         m->kind = M_WS;
         m->fd = fd;
+        m->local = local;
         m->seen = now_ms();
       }
     }
@@ -640,6 +714,7 @@ int main(int argc, char **argv) {
       if (pf[j].revents & POLLOUT) ws_flush(m);
       if (pf[j].revents & (POLLIN | POLLHUP | POLLERR)) ws_read(m);
     }
+    if (uplink) nat_poll();
     uint64_t t = now_ms();
     for (int i = 0; i < SW_MEMBERS; i++) {
       Member *m = &mem[i];
@@ -659,6 +734,7 @@ int main(int argc, char **argv) {
     }
   }
 usage:
-  fprintf(stderr, "usage: strata-switch [-a ADDRESS] [-p PORT] [-t TOKEN] [-i IDLE] [-k KEEP] [-x EXIT] [-r PACKETS] [-b BYTES] [-q]\n");
+  fprintf(stderr, "usage: strata-switch [-a ADDRESS] [-p PORT] [-t TOKEN] [-i IDLE] [-k KEEP] [-x EXIT] [-r PACKETS] [-b BYTES] [-q]\n"
+                  "                     [-n [-R] [-f HOSTPORT:GUEST:GUESTPORT]...]\n");
   return 2;
 }

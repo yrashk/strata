@@ -717,10 +717,10 @@ boot: $(BUILD)/strata-emu os
 boot-net: boot
 
 # a LAN of N StrataOS machines on a switch (tools/lan.sh: tmux windows, disks
-# kept in build/lan/): make lan [N=3] [RTL=1] [WIN=1] [FRESH=1]
+# kept in build/lan/): make lan [N=3] [NAT=1] [RTL=1] [WIN=1] [FRESH=1]
 N ?= 3
 lan: all os
-	@tools/lan.sh -n $(N) -c $(NCORES) $(if $(RTL),-r) $(if $(WIN),-w) $(if $(FRESH),-f)
+	@tools/lan.sh -n $(N) -c $(NCORES) $(if $(NAT),-u) $(if $(RTL),-r) $(if $(WIN),-w) $(if $(FRESH),-f)
 
 boot-ws: $(BUILD)/strata-emu $(BUILD)/bootrom.stx $(BUILD)/disk-ws.img
 	@cp $(BUILD)/disk-ws.img $(BUILD)/disk-run.img
