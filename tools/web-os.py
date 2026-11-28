@@ -58,6 +58,7 @@ LATEX = {
     "tty": ("tab:os-tty", "Operations of \\texttt{tty} (endpoint \\reg{c3})"),
     "pipe": ("tab:os-pipe", "Operations of \\texttt{pipe} (endpoint \\reg{c4})"),
     "net": ("tab:os-net", "Operations of \\texttt{net} (through LOOKUP)"),
+    "swarm": ("tab:os-swarm", "Operations of \\texttt{swarm} (through LOOKUP)"),
     "ws": ("tab:os-ws", "Operations of the window server"),
     "system": ("tab:os-sysops", "Messages from \\texttt{proc} to the servers, and from the kernel to \\texttt{proc}"),
 }

@@ -525,6 +525,27 @@ slider and resizing windows by hand were not tried. Homebrew's SDL2 is the
 compatibility layer over SDL3: SDL_PushEvent of a synthetic text event
 crashed in it, so the script hands its events to the viewer's handler.
 
+## Messages between machines: swarm (started 2026-11-28)
+
+`doc/swarm-proposal.md` (its status line says what this first cut does
+differently): any program can be a server (`-s greetd &`: proc's SPAWN
+mode bit 2, an empty core's server, may REGISTER; 16 names); `swarm`
+(`os/servers/swarm.s`, started by the LAN disks' rc) relays requests to
+other machines' servers over TCP port 5640 and serves theirs as
+`/etc/exports` allows (`os/files-lan/exports`: fs ro, swarm, hello);
+`at MACHINE CMD` (SPAWN mode bit 3: the child's file operations go to that
+machine: `at beta ls /etc`), `on MACHINE CMD` (runs there: standard input
+and output passed, Ctrl-C an interrupt there, a second one a kill; `on
+beta ps`), `rcat`, `greet @MACHINE NAME`; `at` fetches a program only the
+far machine has. Far jobs nobody asks about for 15 s are killed (the
+lease); a closed connection takes its jobs and fs handles. Spec
+`os/spec/swarm.toml`, `doc/strataos.md` 2.14. Tests `swarm` (mid, three
+machines) and `swarm-intr` (mid, Ctrl-C through ptys); `make swarm-demo`
+types the demo into three machines in one window (the viewer's script has
+`break` for Ctrl-C). Not done: memory lent with a request (stage 2), more
+than one call out at a time, the pool and `/net/` (stage 4), throughput
+(step 5), the secret (step 6).
+
 ## Open work
 
 **Waiting on a decision**

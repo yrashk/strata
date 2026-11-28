@@ -1,0 +1,6 @@
+# The servers this machine answers for the other machines of its LAN
+# (os/servers/swarm.s): a line each, "NAME" or "NAME ro". On the LAN disks
+# (make lan, make wlan, the play page's LAN): files read-only, `on`, greetd.
+fs ro
+swarm
+hello

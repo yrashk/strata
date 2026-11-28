@@ -1249,6 +1249,18 @@ with \texttt{-N lan} it is one of any number of machines on a switch (\texttt{to
 10.0.0.$n$ by the host number the switch gives, which the server takes from STATUS and keeps
 following, and each machine is also \textit{name}\texttt{.lan}.
 
+\textbf{Messages between machines.} Any program can be a server: SPAWN mode bit~2 (the shell's
+\texttt{-s}) makes it the server of an empty core, so that it may REGISTER a name (the registry holds
+16). \texttt{swarm} (\texttt{os/servers/swarm.s}), started by the LAN disks' \texttt{rc}, relays a
+request to a server of another machine of the LAN over TCP and makes the requests of other machines'
+\texttt{swarm}s to its own servers, as \texttt{/etc/exports} allows (\texttt{fs ro}, \texttt{swarm},
+\texttt{hello} on the LAN disks). Memory lent with a request does not cross. \texttt{at} \textit{machine
+cmd} runs \textit{cmd} here with \reg{c2} pointing at \texttt{swarm} (SPAWN mode bit~3), so its file
+operations reach that machine's \texttt{fs}; \texttt{on} \textit{machine cmd} runs \textit{cmd} there
+and passes its output back (\texttt{doc/swarm-proposal.md}).
+
+\input{gen-os-ops-swarm}
+
 \textbf{DNS.} RESOLVE sends an A query over UDP to port 53 of the first resolver (8.8.8.8 unless the
 file \texttt{resolv} names others), with a random ID from a fresh port; the answer must carry the ID
 and echo the question; CNAME chains are followed. With no answer in a second the second resolver

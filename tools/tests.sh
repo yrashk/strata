@@ -63,6 +63,8 @@ else
   skip lan-switch-js "needs node"
 fi
 t lan          mid  build-main "emu os \$B/strata-switch common/net.h" "tools/test-lan.sh $OS"
+t swarm        mid  build-main "emu os \$B/strata-switch \$B/disk-lan.img" "tools/test-swarm.sh $OS"
+t swarm-intr   mid  build-main "emu os \$B/strata-switch \$B/disk-lan.img" "python3 -I tools/test-swarm-intr.py $OS"
 t lan-nat      mid  build-main "emu os \$B/strata-switch common/net.h common/netnat.h tools/net-echo.py" "tools/test-lan.sh -n $OS"
 t wlan         mid  build-main "emu os \$B/strata-wlan \$B/strata-switch common/wlan.h common/display.h" "tools/test-wlan.sh $OS"
 t lan-rtl      full build-main "emu rtl os \$B/strata-switch common/net.h" "tools/test-lan.sh -r $OS"

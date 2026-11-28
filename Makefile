@@ -95,7 +95,7 @@ PROGS   := $(patsubst examples/%.s,$(BUILD)/prog/%,$(EXAMPLES))
 EMU     := $(BUILD)/strata-emu -c $(NCORES)
 
 
-.PHONY: lan wlan
+.PHONY: lan wlan swarm-demo
 .PHONY: all examples test-small test-ls test-nostream test-ls1p clean lint run run-emu boot boot-net boot-ws boot-wdoom boot-demo boot-rtl boot-rtl-demo os fpga-images manual
 
 all: $(BUILD)/sasm $(BUILD)/strata-emu $(BUILD)/strata-rtl $(BUILD)/netrelay $(BUILD)/strata-switch $(WLAN_BIN) $(BUILD)/strata-dbg
@@ -331,8 +331,15 @@ UTILS   := sh ls cat rm df ps free uptime date devs hexdump cores sched seq grep
 SPROGS  := $(patsubst $(BUILD)/prog/db,$(BUILD)/sys/db,$(patsubst %,$(BUILD)/prog/%,$(SERVERS)))
 UPROGS  := $(patsubst %,$(BUILD)/prog/%,$(UTILS))
 # the network programs (os/servers/net.s is the server): no sources on the disk
-NETUTILS := ping nc tcpecho ifconfig netstat host httpd lan
+NETUTILS := ping nc tcpecho ifconfig netstat host httpd lan at on greet greetd rcat
 NPROGS  := $(patsubst %,$(BUILD)/prog/%,$(NETUTILS))
+# swarm (os/servers/swarm.s: messages between machines, doc/swarm-proposal.md)
+# is a server started by rc, found in /bin; at, on and greet call it
+$(BUILD)/prog/swarm: os/servers/swarm.s os/lib/srv.s
+	@mkdir -p $(BUILD)/prog
+	$(BUILD)/sasm -T 0x8000 -r -n -g $@.map -o $@ $<
+$(BUILD)/prog/at $(BUILD)/prog/on $(BUILD)/prog/greet $(BUILD)/prog/rcat: os/lib/swarmc.s
+$(BUILD)/prog/greetd: os/lib/srv.s
 USRCS   := $(patsubst %,$(BUILD)/src/%.s,$(filter-out guest,$(UTILS)))  # guest: binary on the disk, source kept off /src (unchanged listing)
 EXSRCS  := $(patsubst %,$(BUILD)/src/%.s,$(OS_EXAMPLES))
 SRCS    := $(EXSRCS) $(BUILD)/src/as.s $(BUILD)/src/units.s
@@ -635,7 +642,7 @@ CC_DISK := $(BUILD)/prog/cc $(BUILD)/prog/cc.u $(BUILD)/cc/cc.lib $(BUILD)/prog/
 CC_SRCS := lang/cc/cc.c $(sort $(wildcard lang/cc/examples/*.c))
 # the bootstrap compiler's assembly and its runtime (lib/*.s), under /src/cc
 CC_ASRCS := lang/cc/cc.s $(sort $(wildcard lang/cc/cc-*.s)) $(sort $(wildcard lang/cc/lib/*.s))
-DISK_FILES := $(OS_FILES) $(SPROGS) $(UPROGS) $(DBPROGS) $(NPROGS) $(BUILD)/prog/untag $(BUILD)/prog/retag $(WSPROGS) $(PROGS) $(BUILD)/prog/as $(CC_DISK) $(CC_SRCS) $(CC_ASRCS) \
+DISK_FILES := $(OS_FILES) $(SPROGS) $(UPROGS) $(DBPROGS) $(NPROGS) $(BUILD)/prog/swarm $(BUILD)/prog/untag $(BUILD)/prog/retag $(WSPROGS) $(PROGS) $(BUILD)/prog/as $(CC_DISK) $(CC_SRCS) $(CC_ASRCS) \
               $(BUILD)/prog/units $(BUILD)/prog/vi $(BUILD)/prog/nav $(SRCS) $(USRCS) $(BUILD)/src/vi.s $(FORTH_DISK)
 
 # The same files with their tags (mkdisk -t TAGS applies to the files after it).
@@ -643,7 +650,7 @@ DISK_FILES := $(OS_FILES) $(SPROGS) $(UPROGS) $(DBPROGS) $(NPROGS) $(BUILD)/prog
 # bin and nothing else, `ls /src/demo` those tagged src and demo (a
 # subdirectory of /src). Programs are looked for in /bin.
 DISK_ARGS := -t doc $(filter-out %/rc %/resolv,$(OS_FILES)) -t etc $(filter %/rc %/resolv,$(OS_FILES)) \
-             -t sys $(SPROGS) -t bin $(UPROGS) $(DBPROGS) $(BUILD)/prog/untag $(BUILD)/prog/retag -t bin $(NPROGS) $(WSPROGS) \
+             -t sys $(SPROGS) -t bin $(UPROGS) $(DBPROGS) $(BUILD)/prog/untag $(BUILD)/prog/retag -t bin $(NPROGS) $(BUILD)/prog/swarm $(WSPROGS) \
              $(PROGS) $(BUILD)/prog/as $(BUILD)/prog/units $(BUILD)/prog/vi $(BUILD)/prog/nav \
              -t src,demo $(EXSRCS) -t src $(BUILD)/src/as.s $(BUILD)/src/units.s $(USRCS) $(BUILD)/src/vi.s \
              -t bin $(BUILD)/prog/forth -t forth lang/forth/core.fs lang/forth/tools.fs lang/forth/see.fs \
@@ -713,18 +720,20 @@ $(BUILD)/disk-wdoom.img: $(BUILD)/kernel.stx $(BUILD)/mkdisk $(DISK_FILES) os/fi
 
 # ... and the disks of a LAN's machines (make lan, make wlan): the network
 # server started at boot (its address from the switch), so every machine
-# answers from the start; then the shell, or the window server
-DISK_LAN_ARGS := $(subst os/files/rc,os/files-lan/rc,$(DISK_ARGS))
+# answers from the start, and swarm (messages between machines) with an
+# /etc/exports that serves files read-only, `on` and greetd to the LAN
+# (doc/swarm-proposal.md, decision 5); then the shell, or the window server
+DISK_LAN_ARGS := $(subst os/files/rc,os/files-lan/rc,$(DISK_ARGS)) -t etc os/files-lan/exports
 define DISKLAN_CMD
 $(BUILD)/mkdisk -o $@ -k $(BUILD)/kernel.stx $(DISK_LAN_ARGS)
 endef
-$(BUILD)/disk-lan.img: $(BUILD)/kernel.stx $(BUILD)/mkdisk $(DISK_FILES) os/files-lan/rc $(call recipe-stamp,DISKLAN_CMD)
+$(BUILD)/disk-lan.img: $(BUILD)/kernel.stx $(BUILD)/mkdisk $(DISK_FILES) os/files-lan/rc os/files-lan/exports $(call recipe-stamp,DISKLAN_CMD)
 	$(DISKLAN_CMD)
-DISK_WLAN_ARGS := $(subst os/files/rc,os/files-wlan/rc,$(DISK_ARGS))
+DISK_WLAN_ARGS := $(subst os/files/rc,os/files-wlan/rc,$(DISK_ARGS)) -t etc os/files-lan/exports
 define DISKWLAN_CMD
 $(BUILD)/mkdisk -o $@ -k $(BUILD)/kernel.stx $(DISK_WLAN_ARGS)
 endef
-$(BUILD)/disk-wlan.img: $(BUILD)/kernel.stx $(BUILD)/mkdisk $(DISK_FILES) os/files-wlan/rc $(call recipe-stamp,DISKWLAN_CMD)
+$(BUILD)/disk-wlan.img: $(BUILD)/kernel.stx $(BUILD)/mkdisk $(DISK_FILES) os/files-wlan/rc os/files-lan/exports $(call recipe-stamp,DISKWLAN_CMD)
 	$(DISKWLAN_CMD)
 
 # the emulator boots StrataOS with 12 cores and the sound device (-a: the RTL
@@ -758,6 +767,14 @@ wlan: all os $(BUILD)/disk-wlan.img
 	@$(if $(SDL_LIBS),,echo "make wlan needs SDL2 (pkg-config sdl2)"; exit 1)
 	@$(BUILD)/strata-wlan -n $(if $(filter command line,$(origin N)),$(N),$(WN)) -c $(LAN_CORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) \
 	  $(if $(FRESH),-f) $(if $(KEEP),-k) $(if $(WINDOWS),-w) $(if $(ZOOM),-z $(ZOOM))
+
+# the swarm's demo (doc/swarm-proposal.md): make wlan with three machines and
+# tools/swarm-demo.txt typed into them (a server registered with -s on beta,
+# greet @beta, at beta ls / cat, on beta ps, on gamma cores); then the window
+# is yours. make swarm-demo [NAT=1]
+swarm-demo: all os $(BUILD)/disk-wlan.img
+	@$(if $(SDL_LIBS),,echo "make swarm-demo needs SDL2 (pkg-config sdl2)"; exit 1)
+	@$(BUILD)/strata-wlan -n 3 -c $(LAN_CORES) $(if $(NAT),-u) -T tools/swarm-demo.txt
 
 lan: all os $(BUILD)/disk-lan.img
 	@tools/lan.sh -n $(N) -c $(LAN_CORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) $(if $(WIN),-w) $(if $(FRESH),-f) $(if $(KEEP),-k)

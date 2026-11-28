@@ -53,10 +53,12 @@
  *   -T        run a script instead of waiting for the user (tools/test-wlan.sh):
  *               wait SECONDS | waitfor NAME TEXT (in its console, 120 s) |
  *               focus NAME | type TEXT (\n, \t, \\ as in C) | click NAME X Y |
+ *               break (Ctrl-C for the machine in focus) |
  *               zoom fit|PERCENT | mode tiles|windows | max | snap FILE.ppm
  *               (the window as drawn) | frame NAME FILE.ppm (that machine's
  *               picture) | tiles FILE (each tile's picture: NAME X Y W H, in
- *               the snapshot's pixels) | quit
+ *               the snapshot's pixels) | quit (a script that ends without
+ *               it leaves the machines to the user: make swarm-demo)
  *
  * The simulators are looked for next to this program (strata-emu, strata-rtl,
  * strata-switch, bootrom.stx). Needs SDL2. */
@@ -974,6 +976,7 @@ static bool script_step(void) {
       }
       event(&e);
     }
+  } else if (!strcmp(cmd, "break")) { send_ev(&m[focus], wlan_ev(WLAN_BREAK, 0)); /* Ctrl-C for the machine in focus */
   } else if (!strcmp(cmd, "click") && sscanf(rest, "%511s %d %d", a, &x, &y) == 3) {
     int i = by_name(a);
     push_mouse(SDL_MOUSEMOTION, i, x, y);
@@ -997,7 +1000,7 @@ static bool script_step(void) {
     if (!f) die("cannot write %s", rest);
     for (int i = 0; i < nm; i++) if (m[i].shown) fprintf(f, "%s %d %d %d %d\n", m[i].name, m[i].pic.x, m[i].pic.y, m[i].pic.w, m[i].pic.h);
     fclose(f);
-  } else if (!strcmp(cmd, "quit")) return false;
+  } else if (!strcmp(cmd, "quit")) { quitting = true; return false; }
   else die("script: what is \"%s\"?", line);
   return true;
 }
@@ -1088,7 +1091,7 @@ int main(int argc, char **argv) {
       last = t;
       if (over >= 0) cursor_for(over);
     }
-    if (script_mode && !script_step()) break;
+    if (script_mode && !script_step()) script_mode = false; /* (the end without quit: the user's from here) */
   }
   shutdown_all();
   if (windows_mode) set_mode(false);

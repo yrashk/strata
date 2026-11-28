@@ -15,7 +15,7 @@ dispatch = { file = "os/servers/proc.s", first = "^lp_proc:", last = "^\\s*li\\s
 calls = "message"
 note = """pid 1, made first by the kernel. It is the only process that asks the kernel to create and \
 destroy processes. It keeps the process tree (64 records), exit statuses, interrupt flags and the \
-name registry (8 names: proc, dev, fs, tty and pipe take five; blk (pid 4) and db (pid 5), made by the \
+name registry (16 names: proc, dev, fs, tty and pipe take five; blk (pid 4) and db (pid 5), made by the \
 kernel, are in the table but not the registry). At start it spawns tty, pipe and \
 the login shell (`/bin/sh -l`, started again whenever it ends). Pids are 4..239, given round robin; \
 240..255 are guest ids. A request that needs the kernel or another server waits parked in the \
@@ -34,7 +34,9 @@ and pipe for the handles passed, and asks the kernel to CREATE the process. The 
 child's parent. A command whose first word is exactly `ws` is made the server of the lowest empty \
 core, a busy one (CREATE flag bit 14: its clients, `term`, are placed on other cores); exactly `net`, the server of the lowest empty core and alone on it (proc keeps the endpoint \
 CREATE gives it, parked in the kernel, to send it CANCEL and CLEANUP; with no room to park it, \
-that net is stopped again and SPAWN answers −7). Both stay ordinary \
+that net is stopped again and SPAWN answers −7). A command whose first word is exactly `swarm` \
+(os/servers/swarm.s), and any program spawned with mode bit 2, is made the server of the lowest empty \
+core as `ws` is. These stay ordinary \
 children (WAIT, KILL and Ctrl-C work) and may REGISTER. A bare-metal image (no "SYS2" marker) runs \
 as N threads, one on each of N contiguous cores without a server (N = 1 if the thread count is 0); a file as its handle 0 is copied \
 into its arena first (fs READALL to 0x80000, a0 = its length), and a file as its handle 1 gets its \
@@ -43,7 +45,10 @@ output at exit (0xC0000, as many bytes as the exit code, at most 64 KiB; the sta
 [op.request]
 length = "the command's bytes (at most 440 are used)"
 mode = """bit 0: the child gets no endpoints at all (c1..c4 empty: not even proc's), a sandbox; \
-bit 1: pin the first thread to core `(mode >> 8) & 255` (not core 0); bits 16..23: the arena's \
+bit 1: pin the first thread to core `(mode >> 8) & 255` (not core 0); bit 2: the program becomes \
+the server of an empty core and may REGISTER (the shell's `-s`: a server any program can be); bit 3: \
+the child's c2 is the endpoint of `swarm`, not of fs, so its file operations go to the machine its \
+parent then BINDs it to (`at MACHINE CMD`; its image is still loaded here); bits 16..23: the arena's \
 size in MiB (0: 1 MiB)"""
 data = [
   { type = "u64", name = "thread count", note = "0: one time-shared thread; N (1..6): N threads, one on each of N contiguous cores without a server (other processes may share them)" },
@@ -58,7 +63,7 @@ result = "the child's pid (4..239)"
 
 [op.errors]
 "-4" = "no such program, or the first word is empty or longer than 24 bytes"
-"-5" = "no room: more than 6 threads, no run of N cores without a server that each take one more thread, the pinned core is 0 or has no room, or no empty core for `ws` or `net`"
+"-5" = "no room: more than 6 threads, no run of N cores without a server that each take one more thread, the pinned core is 0 or has no room, or no empty core for `ws`, `net`, `swarm` or a program spawned with mode bit 2; mode bit 3 when no `swarm` runs"
 "-6" = "no memory or no arena slot for the arena, or no free pid or process record"
 "-1" = "the file is not a program the kernel can run, or it is larger than 128 KiB"
 "-7" = "the kernel has no room to park the request"
@@ -230,8 +235,8 @@ result = "0"
 
 [op.errors]
 "-1" = "a length of 0 or more than 8, or the caller is not in proc's table"
-"-5" = "the caller may not register: only a process made its core's server may (tty and pipe, and `ws` and `net` started with SPAWN); not proc, dev or fs, nor any other program. Mode bit 0 from any process but the net whose endpoint proc keeps"
-"-6" = "the registry is full (8 names)"
+"-5" = "the caller may not register: only a process made its core's server may (tty and pipe, and `ws`, `net`, `swarm` and programs spawned with mode bit 2); not proc, dev or fs, nor any other program. Mode bit 0 from any process but the net whose endpoint proc keeps"
+"-6" = "the registry is full (16 names)"
 "-7" = "another process holds the name"
 
 [[op]]

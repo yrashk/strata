@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StrataOS — the servers</title>
 <!-- servers:meta -->
-<meta name="description" content="Every StrataOS server: proc, dev, fs, db, blk, tty, pipe, net and ws. Where each runs, the capabilities it holds, and every message it answers, generated from the servers' sources.">
+<meta name="description" content="Every StrataOS server: proc, dev, fs, db, blk, tty, pipe, net, ws and swarm. Where each runs, the capabilities it holds, and every message it answers, generated from the servers' sources.">
 <!-- /servers:meta -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -70,6 +70,7 @@
     <li><a href="#pipe"><code>pipe</code></a></li>
     <li><a href="#net"><code>net</code></a></li>
     <li><a href="#ws"><code>ws</code></a></li>
+    <li><a href="#swarm"><code>swarm</code></a></li>
 <!-- /servers:nav -->
     <li><a href="#system">from proc</a></li>
   </ul>
@@ -111,7 +112,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 <div><b>reached by</b>c1 of every process</div>
 <div><b>source</b><a class="srcpath" href="../code/#os/servers/proc.s">os/servers/proc.s</a></div>
 </div>
-<p class="srvnote">pid 1, made first by the kernel. It is the only process that asks the kernel to create and destroy processes. It keeps the process tree (64 records), exit statuses, interrupt flags and the name registry (8 names: proc, dev, fs, tty and pipe take five; blk (pid 4) and db (pid 5), made by the kernel, are in the table but not the registry). At start it spawns tty, pipe and the login shell (<code>/bin/sh -l</code>, started again whenever it ends). Pids are 4..239, given round robin; 240..255 are guest ids. A request that needs the kernel or another server waits parked in the kernel meanwhile. From the kernel (sender pid 0) proc takes only op 7, EXITED.</p>
+<p class="srvnote">pid 1, made first by the kernel. It is the only process that asks the kernel to create and destroy processes. It keeps the process tree (64 records), exit statuses, interrupt flags and the name registry (16 names: proc, dev, fs, tty and pipe take five; blk (pid 4) and db (pid 5), made by the kernel, are in the table but not the registry). At start it spawns tty, pipe and the login shell (<code>/bin/sh -l</code>, started again whenever it ends). Pids are 4..239, given round robin; 240..255 are guest ids. A request that needs the kernel or another server waits parked in the kernel meanwhile. From the kernel (sender pid 0) proc takes only op 7, EXITED.</p>
 <div class="opindex">
 <a href="#proc-5"><span class="n">5</span><code>SPAWN</code><span>Start a program</span></a>
 <a href="#proc-6"><span class="n">6</span><code>WAIT</code><span>Wait for a child to end</span></a>
@@ -132,12 +133,12 @@ pid 1, made by the kernel at boot, alone on core 1.
 <a href="#proc-44"><span class="n">44</span><code>LESS</code><span>Give an extra arena back</span></a>
 </div>
 <article class="op" id="proc-5">
-<h4><span class="n">5</span><a class="opname" href="../code/#os/servers/proc.s:1108"><code>SPAWN</code></a><span class="sum">Start a program</span></h4>
-<p>The program is the command&#x27;s first word (1..24 bytes): a path, or a name looked for in the caller&#x27;s current directory, then in <code>/bin</code>, then in <code>/sys</code>; when it is found in <code>/bin</code> or <code>/sys</code> that path becomes the command&#x27;s first word. proc gets an arena from the kernel (MEMORY), writes the start-up block into it (pid, parent, the three descriptors, the command), has fs load the image (LOADIMG), tells fs the child starts in the caller&#x27;s tag path (CWD mode 2), sends DUPS to fs, tty and pipe for the handles passed, and asks the kernel to CREATE the process. The caller is the child&#x27;s parent. A command whose first word is exactly <code>ws</code> is made the server of the lowest empty core, a busy one (CREATE flag bit 14: its clients, <code>term</code>, are placed on other cores); exactly <code>net</code>, the server of the lowest empty core and alone on it (proc keeps the endpoint CREATE gives it, parked in the kernel, to send it CANCEL and CLEANUP; with no room to park it, that net is stopped again and SPAWN answers −7). Both stay ordinary children (WAIT, KILL and Ctrl-C work) and may REGISTER. A bare-metal image (no &quot;SYS2&quot; marker) runs as N threads, one on each of N contiguous cores without a server (N = 1 if the thread count is 0); a file as its handle 0 is copied into its arena first (fs READALL to 0x80000, a0 = its length), and a file as its handle 1 gets its output at exit (0xC0000, as many bytes as the exit code, at most 64 KiB; the status becomes 0).</p>
+<h4><span class="n">5</span><a class="opname" href="../code/#os/servers/proc.s:1110"><code>SPAWN</code></a><span class="sum">Start a program</span></h4>
+<p>The program is the command&#x27;s first word (1..24 bytes): a path, or a name looked for in the caller&#x27;s current directory, then in <code>/bin</code>, then in <code>/sys</code>; when it is found in <code>/bin</code> or <code>/sys</code> that path becomes the command&#x27;s first word. proc gets an arena from the kernel (MEMORY), writes the start-up block into it (pid, parent, the three descriptors, the command), has fs load the image (LOADIMG), tells fs the child starts in the caller&#x27;s tag path (CWD mode 2), sends DUPS to fs, tty and pipe for the handles passed, and asks the kernel to CREATE the process. The caller is the child&#x27;s parent. A command whose first word is exactly <code>ws</code> is made the server of the lowest empty core, a busy one (CREATE flag bit 14: its clients, <code>term</code>, are placed on other cores); exactly <code>net</code>, the server of the lowest empty core and alone on it (proc keeps the endpoint CREATE gives it, parked in the kernel, to send it CANCEL and CLEANUP; with no room to park it, that net is stopped again and SPAWN answers −7). A command whose first word is exactly <code>swarm</code> (os/servers/swarm.s), and any program spawned with mode bit 2, is made the server of the lowest empty core as <code>ws</code> is. These stay ordinary children (WAIT, KILL and Ctrl-C work) and may REGISTER. A bare-metal image (no &quot;SYS2&quot; marker) runs as N threads, one on each of N contiguous cores without a server (N = 1 if the thread count is 0); a file as its handle 0 is copied into its arena first (fs READALL to 0x80000, a0 = its length), and a file as its handle 1 gets its output at exit (0xC0000, as many bytes as the exit code, at most 64 KiB; the status becomes 0).</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k">length</td><td class="at"></td><td class="ty"></td><td>the command&#x27;s bytes (at most 440 are used)</td></tr>
-<tr><td class="k">mode</td><td class="at"></td><td class="ty"></td><td>bit 0: the child gets no endpoints at all (c1..c4 empty: not even proc&#x27;s), a sandbox; bit 1: pin the first thread to core <code>(mode &gt;&gt; 8) &amp; 255</code> (not core 0); bits 16..23: the arena&#x27;s size in MiB (0: 1 MiB)</td></tr>
+<tr><td class="k">mode</td><td class="at"></td><td class="ty"></td><td>bit 0: the child gets no endpoints at all (c1..c4 empty: not even proc&#x27;s), a sandbox; bit 1: pin the first thread to core <code>(mode &gt;&gt; 8) &amp; 255</code> (not core 0); bit 2: the program becomes the server of an empty core and may REGISTER (the shell&#x27;s <code>-s</code>: a server any program can be); bit 3: the child&#x27;s c2 is the endpoint of <code>swarm</code>, not of fs, so its file operations go to the machine its parent then BINDs it to (<code>at MACHINE CMD</code>; its image is still loaded here); bits 16..23: the arena&#x27;s size in MiB (0: 1 MiB)</td></tr>
 <tr><td class="k">data</td><td class="at">+0</td><td class="ty">u64</td><td>thread count — 0: one time-shared thread; N (1..6): N threads, one on each of N contiguous cores without a server (other processes may share them)</td></tr>
 <tr><td class="k"></td><td class="at">+8</td><td class="ty">u64</td><td>descriptor of the child&#x27;s handle 0 — server register &lt;&lt; 32 | the server&#x27;s id (2 fs, 3 tty, 4 pipe); -1 none</td></tr>
 <tr><td class="k"></td><td class="at">+16</td><td class="ty">u64</td><td>descriptor of the child&#x27;s handle 1 — the same</td></tr>
@@ -150,13 +151,13 @@ pid 1, made by the kernel at boot, alone on core 1.
 <tbody class="errors"><tr class="sec"><th colspan="4">errors</th></tr>
 <tr><td class="k"><abbr title="failed">−1</abbr></td><td class="at"></td><td class="ty"></td><td>the file is not a program the kernel can run, or it is larger than 128 KiB</td></tr>
 <tr><td class="k"><abbr title="no such file or program">−4</abbr></td><td class="at"></td><td class="ty"></td><td>no such program, or the first word is empty or longer than 24 bytes</td></tr>
-<tr><td class="k"><abbr title="no free core / not allowed">−5</abbr></td><td class="at"></td><td class="ty"></td><td>no room: more than 6 threads, no run of N cores without a server that each take one more thread, the pinned core is 0 or has no room, or no empty core for <code>ws</code> or <code>net</code></td></tr>
+<tr><td class="k"><abbr title="no free core / not allowed">−5</abbr></td><td class="at"></td><td class="ty"></td><td>no room: more than 6 threads, no run of N cores without a server that each take one more thread, the pinned core is 0 or has no room, or no empty core for <code>ws</code>, <code>net</code>, <code>swarm</code> or a program spawned with mode bit 2; mode bit 3 when no <code>swarm</code> runs</td></tr>
 <tr><td class="k"><abbr title="no memory">−6</abbr></td><td class="at"></td><td class="ty"></td><td>no memory or no arena slot for the arena, or no free pid or process record</td></tr>
 <tr><td class="k"><abbr title="busy">−7</abbr></td><td class="at"></td><td class="ty"></td><td>the kernel has no room to park the request</td></tr>
 </tbody>
 </table></div></article>
 <article class="op" id="proc-6">
-<h4><span class="n">6</span><a class="opname" href="../code/#os/servers/proc.s:1264"><code>WAIT</code></a><span class="sum">Wait for a child to end</span></h4>
+<h4><span class="n">6</span><a class="opname" href="../code/#os/servers/proc.s:1341"><code>WAIT</code></a><span class="sum">Wait for a child to end</span></h4>
 <p>A finished child&#x27;s record is freed when its status is read. The status is bits 0..31 the exit code, bit 62 killed, bit 63 faulted (the cause in bits 0..7): read the result as unsigned when bit 63 can be set. A child whose parent ended has no parent; its status is discarded. A pending interrupt (SIGNAL to a process that catches them) is consumed by the next WAIT that finds a matching child still running, with or without mode bit 0.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -175,7 +176,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-7">
-<h4><span class="n">7</span><a class="opname" href="../code/#os/servers/proc.s:1580"><code>KILL</code></a><span class="sum">Stop a process</span></h4>
+<h4><span class="n">7</span><a class="opname" href="../code/#os/servers/proc.s:1657"><code>KILL</code></a><span class="sum">Stop a process</span></h4>
 <p>proc asks the kernel to DESTROY it: its arena is revoked, and the kernel&#x27;s EXITED gives it status bit 62. Any process may kill any other but proc, dev, fs, blk and db (pids 1..5).</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -190,7 +191,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-9">
-<h4><span class="n">9</span><a class="opname" href="../code/#os/servers/proc.s:2218"><code>PS</code></a><span class="sum">The processes</span></h4>
+<h4><span class="n">9</span><a class="opname" href="../code/#os/servers/proc.s:2295"><code>PS</code></a><span class="sum">The processes</span></h4>
 <p>One record per process the kernel knows, then one per finished child that proc keeps for its parent&#x27;s WAIT; 64 records at most. The state: the kernel&#x27;s, read as 1 running (its core runs it now), 2 ready (or loading), 3 blocked, 4 ended. A finished child&#x27;s record has its first core, its parent and its name, and 0 for the rest.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -216,7 +217,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-16">
-<h4><span class="n">16</span><a class="opname" href="../code/#os/servers/proc.s:1903"><code>INFO</code></a><span class="sum">A summary of the system</span></h4>
+<h4><span class="n">16</span><a class="opname" href="../code/#os/servers/proc.s:1980"><code>INFO</code></a><span class="sum">A summary of the system</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k"></td><td class="at"></td><td class="ty"></td><td>nothing</td></tr>
@@ -237,7 +238,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-17">
-<h4><span class="n">17</span><a class="opname" href="../code/#os/servers/proc.s:1608"><code>SIGNAL</code></a><span class="sum">Interrupt a process (Ctrl-C)</span></h4>
+<h4><span class="n">17</span><a class="opname" href="../code/#os/servers/proc.s:1685"><code>SIGNAL</code></a><span class="sum">Interrupt a process (Ctrl-C)</span></h4>
 <p>A process that catches interrupts (CATCH 1) is interrupted: its WAIT at proc is answered −2 (or the interrupt is kept for its next WAIT), proc sends CANCEL for it to tty, pipe and net (their waiting requests answer −2), and the kernel notifies it (bit 0: a sleep ends). Any other process is killed as by KILL, except a server that proc started at boot (tty, pipe) and pids 1..5.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -252,7 +253,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-22">
-<h4><span class="n">22</span><a class="opname" href="../code/#os/servers/proc.s:1676"><code>CATCH</code></a><span class="sum">Catch interrupts, or be killed by them</span></h4>
+<h4><span class="n">22</span><a class="opname" href="../code/#os/servers/proc.s:1753"><code>CATCH</code></a><span class="sum">Catch interrupts, or be killed by them</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k">handle</td><td class="at"></td><td class="ty"></td><td>not 0: catch them (SIGNAL interrupts the caller); 0: SIGNAL kills it (the default)</td></tr>
@@ -265,7 +266,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-25">
-<h4><span class="n">25</span><a class="opname" href="../code/#os/servers/proc.s:1693"><code>LOOKUP</code></a><span class="sum">An endpoint to a server, by name</span></h4>
+<h4><span class="n">25</span><a class="opname" href="../code/#os/servers/proc.s:1770"><code>LOOKUP</code></a><span class="sum">An endpoint to a server, by name</span></h4>
 <p>The registered names: proc, dev, fs, tty, pipe from boot, and what servers REGISTER (<code>ws</code>, <code>net</code>). The endpoint names the core the name was registered with; <code>sys_lookup</code> moves it from c6 to the register the caller asks for.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -281,7 +282,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-29">
-<h4><span class="n">29</span><a class="opname" href="../code/#os/servers/proc.s:1716"><code>REGISTER</code></a><span class="sum">Give a name to the caller&#x27;s core</span></h4>
+<h4><span class="n">29</span><a class="opname" href="../code/#os/servers/proc.s:1793"><code>REGISTER</code></a><span class="sum">Give a name to the caller&#x27;s core</span></h4>
 <p>Requests sent to the name reach the caller&#x27;s core, so it is for a process that is its core&#x27;s server. The entry leaves the registry when the process ends. A process may hold several names, and register a name it holds again. Mode 1 is for net, at the end of its start: it makes no more calls to proc, which from then on sends it CANCEL and CLEANUP.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -294,13 +295,13 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 <tbody class="errors"><tr class="sec"><th colspan="4">errors</th></tr>
 <tr><td class="k"><abbr title="failed">−1</abbr></td><td class="at"></td><td class="ty"></td><td>a length of 0 or more than 8, or the caller is not in proc&#x27;s table</td></tr>
-<tr><td class="k"><abbr title="no free core / not allowed">−5</abbr></td><td class="at"></td><td class="ty"></td><td>the caller may not register: only a process made its core&#x27;s server may (tty and pipe, and <code>ws</code> and <code>net</code> started with SPAWN); not proc, dev or fs, nor any other program. Mode bit 0 from any process but the net whose endpoint proc keeps</td></tr>
-<tr><td class="k"><abbr title="no memory">−6</abbr></td><td class="at"></td><td class="ty"></td><td>the registry is full (8 names)</td></tr>
+<tr><td class="k"><abbr title="no free core / not allowed">−5</abbr></td><td class="at"></td><td class="ty"></td><td>the caller may not register: only a process made its core&#x27;s server may (tty and pipe, and <code>ws</code>, <code>net</code>, <code>swarm</code> and programs spawned with mode bit 2); not proc, dev or fs, nor any other program. Mode bit 0 from any process but the net whose endpoint proc keeps</td></tr>
+<tr><td class="k"><abbr title="no memory">−6</abbr></td><td class="at"></td><td class="ty"></td><td>the registry is full (16 names)</td></tr>
 <tr><td class="k"><abbr title="busy">−7</abbr></td><td class="at"></td><td class="ty"></td><td>another process holds the name</td></tr>
 </tbody>
 </table></div></article>
 <article class="op" id="proc-30">
-<h4><span class="n">30</span><a class="opname" href="../code/#os/servers/proc.s:1931"><code>SCHED</code></a><span class="sum">The time slice and the switch rates; set the slice</span></h4>
+<h4><span class="n">30</span><a class="opname" href="../code/#os/servers/proc.s:2008"><code>SCHED</code></a><span class="sum">The time slice and the switch rates; set the slice</span></h4>
 <p>The rates are since the last SCHED read by any process.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -319,7 +320,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-31">
-<h4><span class="n">31</span><a class="opname" href="../code/#os/servers/proc.s:1992"><code>CORES</code></a><span class="sum">What every core is doing</span></h4>
+<h4><span class="n">31</span><a class="opname" href="../code/#os/servers/proc.s:2069"><code>CORES</code></a><span class="sum">What every core is doing</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k"></td><td class="at"></td><td class="ty"></td><td>nothing</td></tr>
@@ -345,7 +346,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-39">
-<h4><span class="n">39</span><a class="opname" href="../code/#os/servers/proc.s:1846"><code>WHOIS</code></a><span class="sum">The pid registered under a name</span></h4>
+<h4><span class="n">39</span><a class="opname" href="../code/#os/servers/proc.s:1923"><code>WHOIS</code></a><span class="sum">The pid registered under a name</span></h4>
 <p>dev asks it before GRANT_FB (&quot;ws&quot;) and GETNET (&quot;net&quot;).</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -360,7 +361,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-40">
-<h4><span class="n">40</span><a class="opname" href="../code/#os/servers/proc.s:2040"><code>GUEST</code></a><span class="sum">Start a guest OS on whole cores</span></h4>
+<h4><span class="n">40</span><a class="opname" href="../code/#os/servers/proc.s:2117"><code>GUEST</code></a><span class="sum">Start a guest OS on whole cores</span></h4>
 <p>proc gets an arena from the kernel (MEMORY), has fs load the image into its top 256 KiB (LOADIMG; 2 MiB with a pool), and asks the kernel to start the guest (GSTART) on a run of free cores, with tty as its console. Any process may ask.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -382,7 +383,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-41">
-<h4><span class="n">41</span><a class="opname" href="../code/#os/servers/proc.s:2168"><code>GUESTSTOP</code></a><span class="sum">Stop a guest</span></h4>
+<h4><span class="n">41</span><a class="opname" href="../code/#os/servers/proc.s:2245"><code>GUESTSTOP</code></a><span class="sum">Stop a guest</span></h4>
 <p>The kernel revokes the guest&#x27;s arena and resets its cores, which are StrataOS&#x27;s again; proc then sends CLEANUP for the guest&#x27;s id to tty (the console comes back if the guest had it).</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -397,7 +398,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-42">
-<h4><span class="n">42</span><a class="opname" href="../code/#os/servers/proc.s:2191"><code>GUESTS</code></a><span class="sum">The guests</span></h4>
+<h4><span class="n">42</span><a class="opname" href="../code/#os/servers/proc.s:2268"><code>GUESTS</code></a><span class="sum">The guests</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k"></td><td class="at"></td><td class="ty"></td><td>nothing</td></tr>
@@ -415,7 +416,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-43">
-<h4><span class="n">43</span><a class="opname" href="../code/#os/servers/proc.s:1775"><code>MORE</code></a><span class="sum">An extra arena for the caller</span></h4>
+<h4><span class="n">43</span><a class="opname" href="../code/#os/servers/proc.s:1852"><code>MORE</code></a><span class="sum">An extra arena for the caller</span></h4>
 <p>Far memory beyond the arena a program is born with (<code>sys_more</code>). The kernel keeps it as the caller&#x27;s (MEMORY mode 1): it is revoked and freed when the caller ends, unless LESS gave it back first. The caller&#x27;s c6 must be empty.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -432,7 +433,7 @@ pid 1, made by the kernel at boot, alone on core 1.
 </tbody>
 </table></div></article>
 <article class="op" id="proc-44">
-<h4><span class="n">44</span><a class="opname" href="../code/#os/servers/proc.s:1834"><code>LESS</code></a><span class="sum">Give an extra arena back</span></h4>
+<h4><span class="n">44</span><a class="opname" href="../code/#os/servers/proc.s:1911"><code>LESS</code></a><span class="sum">Give an extra arena back</span></h4>
 <p><code>sys_less</code>. The kernel revokes it (everything cut from it dies) and frees its memory.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2302,6 +2303,84 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </table></div></article>
 <p class="sysops">Its dispatch also answers 36 DUPS, 37 CLEANUP, 38 CANCEL (<a href="#system">below</a>).</p>
 <!-- /ops:net -->
+</section>
+
+<section id="swarm" class="server">
+  <h2><span class="num">08½</span><code>swarm</code> — messages between machines</h2>
+  <p>Started on demand (<code>swarm &amp;</code>, the LAN disks' rc): <code>proc</code> makes a program
+    named exactly <code>swarm</code> the server of the lowest empty core. It relays requests to the
+    servers of the other machines of a LAN and makes theirs to its own, as its
+    <code>/etc/exports</code> allows; <code>at</code>, <code>on</code> and <code>greet</code> use it
+    (<a href="../code/#doc/swarm-proposal.md">the proposal</a>).</p>
+<!-- ops:swarm -->
+<div class="facts2">
+<div><b>core</b>the lowest empty core</div>
+<div><b>holds</b>net&#x27;s endpoint (c3, in tty&#x27;s place: swarm offers no tty); the clock (c7)</div>
+<div><b>reached by</b>LOOKUP &quot;swarm&quot;; a child spawned with SPAWN mode bit 3 has it as c2</div>
+<div><b>source</b><a class="srcpath" href="../code/#os/servers/swarm.s">os/servers/swarm.s</a></div>
+</div>
+<p class="srvnote"><code>swarm &amp;</code> starts it (the LAN disks&#x27; rc): proc makes a program named exactly <code>swarm</code> the server of an empty core. It relays requests over TCP (port 5640) to the swarm of another machine of the LAN (a switch&#x27;s: <code>-N lan</code>), which makes them, as itself, to its own servers (fs, proc, pipe, or one a program registered: <code>-s greetd</code>) when its <code>/etc/exports</code> names them (a line each, <code>NAME</code> or <code>NAME ro</code>; fs <code>ro</code>: only READ, OPEN mode 0, CLOSE, CWD, STAT, STATFS, QUERY, TAGS2, GETATTR, FIND), and sends back the reply. Any other request comes from a child bound to a machine (<code>at</code>): it is sent to that machine&#x27;s fs, after BIND (it waits for its BIND up to 3 s, then −1). Memory lent with a request does not cross (LOADIMG, READALL, WRITEALL: −5). The server &quot;swarm&quot; of the far machine answers ops of its own, for <code>on</code> and <code>at</code>: 90 RUN (data: a command line: the program runs there, its input and output pipes; → a job, 1..4), 91 OUT (handle = job, length = most bytes: its output without waiting; 0 at the end, −3 none yet), 92 WAIT (handle = job: its exit status; the reply&#x27;s mode word is 1 once it has ended), 93 KILL, 94 IN (handle = job, data: bytes for its input → those taken, −3 the pipe is full; no data: its input ends), 95 SIGNAL (an interrupt: Ctrl-C), 96 GONE (handle = a pid of the calling machine: the fs handles held for it close; <code>at</code>&#x27;s UNBIND sends it). A job belongs to the caller&#x27;s machine: one nobody asks about for 15 s is killed, and a connection that goes takes its jobs and fs handles with it. One call goes out at a time; calls in are served meanwhile. A far machine that does not answer within 5 s: −8 (never retried: at most once). Machines&#x27; names stay resolved for 60 s (a failed call drops the name). A first cut of the proposal&#x27;s stages 1 and 3.</p>
+<div class="opindex">
+<a href="#swarm-80"><span class="n">80</span><code>CALL</code><span>Relay a request to a server of another machine</span></a>
+<a href="#swarm-81"><span class="n">81</span><code>BIND</code><span>Send a process&#x27;s file operations to another machine</span></a>
+<a href="#swarm-82"><span class="n">82</span><code>UNBIND</code><span>No longer</span></a>
+</div>
+<article class="op" id="swarm-80">
+<h4><span class="n">80</span><a class="opname" href="../code/#os/servers/swarm.s:234"><code>CALL</code></a><span class="sum">Relay a request to a server of another machine</span></h4>
+<p>swarm resolves the machine (a name without a dot is NAME.lan), sends the request there and answers with that machine&#x27;s reply: its result, its header&#x27;s words 8..24, its data.</p>
+<div class="optable"><table>
+<tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
+<tr><td class="k">length</td><td class="at"></td><td class="ty"></td><td>104 + the far request&#x27;s data bytes (at most 4032)</td></tr>
+<tr><td class="k">data</td><td class="at">+0</td><td class="ty">bytes</td><td>the machine&#x27;s name — 32 bytes, zero-padded</td></tr>
+<tr><td class="k"></td><td class="at"></td><td class="ty">bytes</td><td>the server&#x27;s name — 8 bytes, zero-padded</td></tr>
+<tr><td class="k"></td><td class="at"></td><td class="ty">bytes</td><td>the far request&#x27;s header — 64 bytes: op, handle, length, mode</td></tr>
+<tr><td class="k"></td><td class="at"></td><td class="ty">bytes</td><td>the far request&#x27;s data</td></tr>
+</tbody>
+<tbody class="reply"><tr class="sec"><th colspan="4">reply</th></tr>
+<tr><td class="k">result</td><td class="at"></td><td class="ty"></td><td>the far server&#x27;s result</td></tr>
+<tr><td class="k">handle</td><td class="at"></td><td class="ty"></td><td>the far reply&#x27;s word 8</td></tr>
+<tr><td class="k">length</td><td class="at"></td><td class="ty"></td><td>the far reply&#x27;s word 16</td></tr>
+<tr><td class="k">mode</td><td class="at"></td><td class="ty"></td><td>the far reply&#x27;s word 24</td></tr>
+<tr><td class="k">data</td><td class="at">+0</td><td class="ty">bytes</td><td>the far reply&#x27;s data — its bytes in header word 56</td></tr>
+</tbody>
+<tbody class="errors"><tr class="sec"><th colspan="4">errors</th></tr>
+<tr><td class="k"><abbr title="failed">−1</abbr></td><td class="at"></td><td class="ty"></td><td>a bad request (shorter than 104 bytes, longer than 4032)</td></tr>
+<tr><td class="k"><abbr title="no such file or program">−4</abbr></td><td class="at"></td><td class="ty"></td><td>no such machine, no swarm there, or no such server there</td></tr>
+<tr><td class="k"><abbr title="no free core / not allowed">−5</abbr></td><td class="at"></td><td class="ty"></td><td>that machine does not export the server, or not that op (ro)</td></tr>
+<tr><td class="k"><abbr title="busy">−7</abbr></td><td class="at"></td><td class="ty"></td><td>no room to park the request</td></tr>
+<tr><td class="k"><abbr title="timed out">−8</abbr></td><td class="at"></td><td class="ty"></td><td>the machine did not answer within 5 s</td></tr>
+</tbody>
+</table></div></article>
+<article class="op" id="swarm-81">
+<h4><span class="n">81</span><a class="opname" href="../code/#os/servers/swarm.s:237"><code>BIND</code></a><span class="sum">Send a process&#x27;s file operations to another machine</span></h4>
+<p>Its requests to swarm that are not swarm&#x27;s own (its c2 is swarm&#x27;s: SPAWN mode bit 3) go to that machine&#x27;s fs from now on; those that waited for the BIND go now.</p>
+<div class="optable"><table>
+<tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
+<tr><td class="k">handle</td><td class="at"></td><td class="ty"></td><td>the process&#x27;s pid</td></tr>
+<tr><td class="k">length</td><td class="at"></td><td class="ty"></td><td>the name&#x27;s bytes (at most 31)</td></tr>
+<tr><td class="k">data</td><td class="at">+0</td><td class="ty">bytes</td><td>the machine&#x27;s name</td></tr>
+</tbody>
+<tbody class="reply"><tr class="sec"><th colspan="4">reply</th></tr>
+<tr><td class="k">result</td><td class="at"></td><td class="ty"></td><td>0</td></tr>
+</tbody>
+<tbody class="errors"><tr class="sec"><th colspan="4">errors</th></tr>
+<tr><td class="k"><abbr title="no such file or program">−4</abbr></td><td class="at"></td><td class="ty"></td><td>no such machine</td></tr>
+<tr><td class="k"><abbr title="no memory">−6</abbr></td><td class="at"></td><td class="ty"></td><td>no room (16 bound processes)</td></tr>
+<tr><td class="k"><abbr title="busy">−7</abbr></td><td class="at"></td><td class="ty"></td><td>no room to park the request</td></tr>
+</tbody>
+</table></div></article>
+<article class="op" id="swarm-82">
+<h4><span class="n">82</span><a class="opname" href="../code/#os/servers/swarm.s:240"><code>UNBIND</code></a><span class="sum">No longer</span></h4>
+<div class="optable"><table>
+<tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
+<tr><td class="k">handle</td><td class="at"></td><td class="ty"></td><td>the process&#x27;s pid</td></tr>
+</tbody>
+<tbody class="reply"><tr class="sec"><th colspan="4">reply</th></tr>
+<tr><td class="k">result</td><td class="at"></td><td class="ty"></td><td>0</td></tr>
+</tbody>
+</table></div></article>
+<p class="sysops">Its dispatch also answers 36 DUPS, 37 CLEANUP, 38 CANCEL (<a href="#system">below</a>).</p>
+<!-- /ops:swarm -->
 </section>
 
 <section id="ws" class="server">

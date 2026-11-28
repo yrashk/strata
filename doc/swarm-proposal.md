@@ -1,6 +1,28 @@
 # StrataOS messages between machines, and a shared execution swarm: survey and plan
 
-Status: a proposal; nothing here is built. All five decisions are taken (section 4, 2026-11-28). The survey describes `main` at
+Status: all five decisions are taken (section 4, 2026-11-28). A first cut of
+steps 0, 1 and 3 is built (2026-11-28; `doc/strataos.md` 2.14, test `swarm`,
+`make swarm-demo`), with these differences from the design below: a server
+any program can be (`-s`, SPAWN mode bit 2) takes an empty core of its own,
+as `ws` does, rather than an index on a shared core, and the registry holds
+16 names, not 32 (no reserved names yet); `swarm` is the server of an empty
+core of its own too, and keeps `net`'s endpoint in c3 (so it offers no tty),
+instead of index 1 on `net`'s core; there is no binding number in word 56:
+`at` uses SPAWN mode bit 3 (the child's c2 is swarm's) and BIND by pid, and
+other programs call through CALL, which names the machine and server in its
+data (`os/lib/swarmc.s`); the wire's frame is as in 2.3 but a CALL carries
+its data's bytes explicitly; one call goes out at a time (calls in are
+served meanwhile) instead of PARKed calls numbered and overlapping;
+`/etc/exports` names servers (`NAME`, `NAME ro`) without the machines
+column, and the LAN disks carry it instead of `make lan` writing it; `on`
+passes standard input and Ctrl-C (SIGNAL, then KILL) through ops of the far
+`swarm` (IN, SIG) rather than a pipe and CANCEL across machines; instead of
+liveness pings (a 5 s deadline per call), a far job nobody asks about for
+15 s is killed, and a connection that goes takes its jobs and fs handles;
+GONE is sent on `at`'s UNBIND; `at` copies a program only the far machine
+has into `/.at-PID`; no `swarm` status command;
+`rcat` and `greet` are extra programs. Stage 2 (attachments), 4 (the pool,
+`/net/`), and steps 5 and 6 are not started. The survey describes `main` at
 commit 6b5059d (2026-11-27) and, for the LAN, the branch
 `claude/strateos-multi-vm-networking-4b6530` at db74604 (2026-11-28), where
 `tools/strata-switch.c`, `-N lan` and `make lan` / `make wlan` live
@@ -205,7 +227,7 @@ Before anything remote, REGISTER opens to every program (decision 1):
   stand in for `fs`. A user name dies with its process, as today.
 - **Writing one** is what `os/lib/srv.s` already gives the system's
   servers (`sys_server`, RECEIVE, REPLY, PARK, `srv_guard`); an example,
-  `os/progs/hello-srv.s`, answers one op.
+  `os/progs/greetd.s`, answers one op.
 - **The limit that stays:** a program has c6 for one looked-up endpoint
   (1.5). A program that talks to `net` and to a user server on another
   core keeps one of them in c6 and looks the other up before each call (a
@@ -596,9 +618,9 @@ copied disks, `mktemp -d`), and goes into `tools/tests.sh` as one line.
    `-s`; the index in the registry, in LOOKUP's reply, in `sys_epix` and
    in handle descriptors; word 48 (and 56) written by `sys_msg` and
    `sys_msga`; the C runtime (`lang/cc/lib/rt.s`) and the Forth's `(msg)`
-   likewise; 32 names, the reserved ones; `os/progs/hello-srv.s`;
+   likewise; 32 names, the reserved ones; `os/progs/greetd.s`;
    `os/spec/proc.toml` (SPAWN's bit, LOOKUP's data[0], REGISTER's -5).
-   *Test `serve`* (mid): `hello-srv -s &` registers "hello", a client looks
+   *Test `serve`* (mid): `greetd -s &` registers "hello", a client looks
    it up and calls it, a READ through a handle it gave works, a second user
    server goes on another core, REGISTER "fs" by a user server is refused
    -5, the name is free again after `kill`, a program uses `net` (ping) and
@@ -661,7 +683,7 @@ bit, index and 32 names; LOOKUP with `@`, SPAWN of `swarm`, the binding
 bit, CLEANUP to `swarm`), `os/servers/fs.s` (step 4's forwarding),
 `os/lib/sys.s` (words 48 and 56, `sys_epix`, `sys_msgb`), `os/progs/sh.s`
 (`-s`), `lang/cc/lib/rt.s` and the Forth's `(msg)` (word 48), `os/progs/`
-(`hello-srv`, `at`, `rwrite`, `on`, `each`, `split`), `tools/lan.sh` and
+(`greetd`, `at`, `rwrite`, `on`, `each`, `split`), `tools/lan.sh` and
 `tools/strata-wlan.c` (the exports file, decision 5), `os/spec/` (every file, step 2),
 `tools/osspec.py`, `tools/tests.sh`, tests. Perhaps `os/servers/net.s`
 (step 5). Not touched: the kernel, the RTL, the ISA, the switch.

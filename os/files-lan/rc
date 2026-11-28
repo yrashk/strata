@@ -1,2 +1,3 @@
 cat /doc/motd
 net &
+swarm &

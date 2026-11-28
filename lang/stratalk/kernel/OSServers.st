@@ -762,7 +762,7 @@ ProcServer >> spawn [
     "SPAWN: Start a program, with every request field zero (`spawn:` with an empty Dictionary)."
     ^self spawn: Dictionary new ]
 ProcServer >> spawn: args [
-    "SPAWN (5): Start a program. Request: length: the command's bytes (at most 440 are used); mode: bit 0: the child gets no endpoints at all (c1..c4 empty: not even proc's), a sandbox; bit 1: pin the first thread to core `(mode >> 8) & 255` (not core 0); bits 16..23: the arena's size in MiB (0: 1 MiB); data: thread count, descriptor of the child's handle 0, descriptor of the child's handle 1, descriptor of the child's handle 2, the command. Reply: result: the child's pid (4..239)."
+    "SPAWN (5): Start a program. Request: length: the command's bytes (at most 440 are used); mode: bit 0: the child gets no endpoints at all (c1..c4 empty: not even proc's), a sandbox; bit 1: pin the first thread to core `(mode >> 8) & 255` (not core 0); bit 2: the program becomes the server of an empty core and may REGISTER (the shell's `-s`: a server any program can be); bit 3: the child's c2 is the endpoint of `swarm`, not of fs, so its file operations go to the machine its parent then BINDs it to (`at MACHINE CMD`; its image is still loaded here); bits 16..23: the arena's size in MiB (0: 1 MiB); data: thread count, descriptor of the child's handle 0, descriptor of the child's handle 1, descriptor of the child's handle 2, the command. Reply: result: the child's pid (4..239)."
     ^self op: 5 named: 'SPAWN' args: args request: #(#(#u64 'thread count') #(#u64 'descriptor of the child''s handle 0') #(#u64 'descriptor of the child''s handle 1') #(#u64 'descriptor of the child''s handle 2') #(#bytes 'the command')) reply: #() ]
 ProcServer >> wait [
     "WAIT: Wait for a child to end, with every request field zero (`wait:` with an empty
@@ -872,6 +872,40 @@ ProcServer >> less [
 ProcServer >> less: args [
     "LESS (44): Give an extra arena back. Request: attachment: the extra arena, whole, as MORE gave it (not sent from Stratalk). Reply: result: 0."
     ^self op: 44 named: 'LESS' args: args request: #() reply: #() ]
+
+OSServer subclass: #SwarmServer slots: ''.
+"The messages of swarm (messages between machines), as methods. A program reaches it so: LOOKUP
+ 'swarm'; a child spawned with SPAWN mode bit 3 has it as c2. An instance is an endpoint
+ (`SwarmServer default`); each op of os/spec/swarm.toml is two methods, `op` and `op: aDictionary`
+ (the request's fields by their spec names, zero when not given), which send the request and answer
+ the reply, an OSReply."
+SwarmServer class >> default [
+    "An instance that sends to swarm (messages between machines): LOOKUP 'swarm'; a child spawned
+     with SPAWN mode bit 3 has it as c2."
+    ^self register: 2 lookup: 'swarm' index: 0 ]
+SwarmServer class >> spec [
+    "The file of os/spec this class is made from."
+    ^'swarm.toml' ]
+SwarmServer >> call [
+    "CALL: Relay a request to a server of another machine, with every request field zero (`call:`
+     with an empty Dictionary)."
+    ^self call: Dictionary new ]
+SwarmServer >> call: args [
+    "CALL (80): Relay a request to a server of another machine. Request: length: 104 + the far request's data bytes (at most 4032); data: the machine's name, the server's name, the far request's header, the far request's data. Reply: handle: the far reply's word 8; length: the far reply's word 16; mode: the far reply's word 24; result: the far server's result; data: the far reply's data."
+    ^self op: 80 named: 'CALL' args: args request: #(#(#bytes 'the machine''s name') #(#bytes 'the server''s name') #(#bytes 'the far request''s header') #(#bytes 'the far request''s data')) reply: #(#(#bytes 'the far reply''s data')) ]
+SwarmServer >> bind [
+    "BIND: Send a process's file operations to another machine, with every request field zero
+     (`bind:` with an empty Dictionary)."
+    ^self bind: Dictionary new ]
+SwarmServer >> bind: args [
+    "BIND (81): Send a process's file operations to another machine. Request: handle: the process's pid; length: the name's bytes (at most 31); data: the machine's name. Reply: result: 0."
+    ^self op: 81 named: 'BIND' args: args request: #(#(#bytes 'the machine''s name')) reply: #() ]
+SwarmServer >> unbind [
+    "UNBIND: No longer, with every request field zero (`unbind:` with an empty Dictionary)."
+    ^self unbind: Dictionary new ]
+SwarmServer >> unbind: args [
+    "UNBIND (82): No longer. Request: handle: the process's pid. Reply: result: 0."
+    ^self op: 82 named: 'UNBIND' args: args request: #() reply: #() ]
 
 OSServer subclass: #SystemServer slots: ''.
 "The messages of from proc and the kernel (messages between the system's own parts), as methods.
@@ -1031,4 +1065,4 @@ OSServer class >> svcCalls [
     ^#('WAIT_REPLY' 'RECEIVE' 'REPLY' 'YIELD' 'EXIT' 'NOTIFY_WAIT' 'SET_MIRROR' 'PARK' 'UNPARK' 'CLOCK' 'SET_SCRATCH' 'SEND' 'UNITS' 'PAGE') ]
 OSServer class >> opCount [
     "The number of message ops this file has methods for."
-    ^129 ]
+    ^132 ]

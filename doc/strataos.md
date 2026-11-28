@@ -507,6 +507,10 @@ greater length.
   - `net` — the network server (2.10), started on demand (`net ADDRESS`,
     or by the first program that uses the network). Owns the network
     interface; alone on its core, like `tty`.
+  - `swarm` — messages between machines (2.14), started on demand
+    (`swarm &`, the LAN disks' rc): relays requests to the servers of the
+    other machines of a LAN, and makes theirs to its own servers as its
+    `/etc/exports` allows.
 - **Boot order.** The kernel itself loads `dev`, `blk`, `db`, `fs` and
   `proc` from the disk (with the firmware's block routines: `fs`, and the
   store under it, must exist before anything can be loaded through it) and
@@ -2650,6 +2654,57 @@ A guest's cores show in `cores` (and `ps`) as a guest's: they carry the
 `CF_GUEST` flag and run no StrataOS pid. `guest` with no arguments (or
 `guest list`) lists the running guests — id, cores, arena size, state — through
 `proc` op 42 / kernel `GINFO`.
+
+### 2.14 Messages between machines (`swarm`)
+
+A first cut of `doc/swarm-proposal.md` (its stages 1 and 3, data only):
+
+- **Any program can be a server.** SPAWN mode bit 2 (the shell's `-s`)
+  makes the program the server of an empty core, as `ws` is, so it may
+  REGISTER a name that other programs LOOKUP; the registry holds 16 names.
+  `-s greetd &` serves "hello" (GREET a name, COUNT); `greet NAME` calls
+  it. (The proposal's sharing of a core by server index is later work: a
+  user server takes a core of its own.)
+- **`swarm`** (`os/servers/swarm.s`; `swarm &` in the LAN disks' rc; proc
+  makes the program of that name the server of an empty core). It keeps
+  `net`'s endpoint in c3 (it offers no tty) and listens on TCP port 5640.
+  A local program asks it to relay a request (CALL, `os/lib/swarmc.s`:
+  machine, server, header, data); it sends that, as a frame, to the
+  machine's swarm, which makes the request to its own server, as itself,
+  and sends back the reply (header and data). A machine is a LAN name (a
+  name without a dot is `NAME.lan`; names stay resolved for 60 s, and a
+  failed call drops one). Memory lent with a request does not cross (−5);
+  a machine that does not answer within 5 s gives −8 (never retried). One
+  call goes out at a time; calls in are served meanwhile.
+- **Exports.** `/etc/exports` says which servers a machine answers for
+  others, a line each, `NAME` or `NAME ro` (fs read-only: READ, OPEN mode
+  0, CLOSE, CWD, STAT, STATFS, QUERY, TAGS2, GETATTR, FIND); `swarm` for
+  `on`. No file: nothing (−5). The LAN disks (`make lan`, `make wlan`, the
+  play page's LAN) carry `fs ro`, `swarm`, `hello`. The switch is the only
+  gate (no secret yet).
+- **Programs.** `at MACHINE CMD`: CMD runs here, but its c2 is swarm's
+  (SPAWN mode bit 3) and `at` BINDs it to MACHINE, so its file operations go
+  to MACHINE's fs: `at beta ls /etc`, `at beta cat /etc/exports` with the
+  ordinary programs. A program only MACHINE has is read from its disk into
+  `/.at-PID` here, run from there and deleted after. `on MACHINE CMD`:
+  MACHINE's swarm runs CMD there, its standard input and output pipes
+  there; `on` passes its own input on as it comes (`echo hi | on beta cat`,
+  `on beta wc < FILE`; at its end CMD's input ends), prints what comes out
+  and exits with what the shell would give CMD's status (130 killed). Ctrl-C
+  is an interrupt for CMD there (SIGNAL: a program that catches it, such as
+  `ping`, ends as it chooses); a second one kills it. `rcat MACHINE PATH`:
+  OPEN, READ, CLOSE to MACHINE's fs spelled out. `greet @MACHINE NAME`:
+  greetd on MACHINE.
+- **Nothing left behind.** A far job belongs to the caller's machine: one
+  nobody asks about for 15 s is killed (its `on` was killed, or its machine
+  went), and a connection that closes takes its jobs and the fs handles its
+  callers held with it. `at`'s UNBIND tells the far swarm (GONE) to close
+  the handles its child left open there.
+- **Trust.** A request is made on the far machine by its swarm: every
+  remote caller is that swarm's pid there (fs handles, the children `on`
+  starts). `make swarm-demo` shows it all in one window; the test `swarm`
+  checks it on three machines (with input, a far-only program and the
+  lease), `swarm-intr` Ctrl-C on two (consoles on pseudo-terminals).
 
 ## 3. Tests
 

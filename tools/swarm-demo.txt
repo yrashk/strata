@@ -1,0 +1,26 @@
+# make swarm-demo: three machines in one window (strata-wlan), on one LAN, and
+# StrataOS's messages between them (os/servers/swarm.s, doc/swarm-proposal.md)
+# typed into their terminals; then the window is yours. Every machine runs
+# swarm (its rc) and exports files read-only, `on` and hello (/etc/exports).
+waitfor alpha swarm: port
+waitfor beta swarm: port
+waitfor gamma swarm: port
+wait 2
+# beta: a server any program can be (-s), which registers "hello"
+focus beta
+type \n
+wait 0.5
+type -s greetd &\n
+wait 2
+focus gamma
+type \n
+# alpha: the custom server on beta; beta's files with the ordinary ls and
+# cat; beta's and gamma's processes
+focus alpha
+type \n
+wait 0.5
+type greet @beta alpha\n
+type at beta ls /etc\n
+type at beta cat /etc/exports\n
+type on beta ps\n
+type on gamma cores\n

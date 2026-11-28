@@ -484,8 +484,9 @@ t = open(sys.argv[1], errors="replace").read()
 after, a, end = t.split("\n--after\n")[1], t.split("\n--a\n")[1], t.split("\n--end\n")[1]
 assert re.search(r"^huge +0$", after, re.M), "the file that did not fit is not empty"
 assert a.startswith("one\ntwo\n"), "the other writer's file is not whole"
+# (the floor: what the ordinary disk leaves free, less some room for its growth)
 free = [int(x) for x in re.findall(r"(\d+) free", after.split("strata$")[0] + end.split("strata$")[0])]
-assert len(free) == 2 and free[1] > 8000 and abs(free[0] - free[1]) < 64, "the space of the file given up did not come back: %r" % free
+assert len(free) == 2 and free[1] > 7000 and abs(free[0] - free[1]) < 64, "the space of the file given up did not come back: %r" % free
 assert "no problems" in end, "fsck after a full disk"
 EOF
 "$b/stdb" check "$tmp/d1.img" >"$tmp/check.txt" 2>&1 || { cat "$tmp/check.txt" >&2; fail "the disk after it was full fails its check"; }

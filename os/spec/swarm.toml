@@ -1,0 +1,92 @@
+# swarm: the messages of os/servers/swarm.s (format: os/spec/README.md)
+
+[server]
+key = "swarm"
+title = "swarm"
+role = "messages between machines"
+does = "the way out and the way in for requests between the machines of a LAN: relays requests to other machines' servers and makes theirs to its own (doc/swarm-proposal.md)"
+reached = "LOOKUP \"swarm\"; a child spawned with SPAWN mode bit 3 has it as c2"
+core = "the lowest empty core"
+start = "demand"
+holds = "net's endpoint (c3, in tty's place: swarm offers no tty); the clock (c7)"
+sources = ["os/servers/swarm.s"]
+dispatch = { file = "os/servers/swarm.s", first = ";\\s*dispatch on the op", last = "^\\s*call\\s+child_op" }
+calls = "message"
+note = """`swarm &` starts it (the LAN disks' rc): proc makes a program named exactly `swarm` the server of \
+an empty core. It relays requests over TCP (port 5640) to the swarm of another machine of the LAN \
+(a switch's: `-N lan`), which makes them, as itself, to its own servers (fs, proc, pipe, or one a \
+program registered: `-s greetd`) when its `/etc/exports` names them (a line each, `NAME` or \
+`NAME ro`; fs `ro`: only READ, OPEN mode 0, CLOSE, CWD, STAT, STATFS, QUERY, TAGS2, GETATTR, FIND), \
+and sends back the reply. Any other request comes from a child bound to a machine (`at`): it is \
+sent to that machine's fs, after BIND (it waits for its BIND up to 3 s, then −1). Memory lent with \
+a request does not cross (LOADIMG, READALL, WRITEALL: −5). The server "swarm" of the far machine \
+answers ops of its own, for `on` and `at`: 90 RUN (data: a command line: the program runs there, \
+its input and output pipes; → a job, 1..4), 91 OUT (handle = job, length = most bytes: its output \
+without waiting; 0 at the end, −3 none yet), 92 WAIT (handle = job: its exit status; the reply's \
+mode word is 1 once it has ended), 93 KILL, 94 IN (handle = job, data: bytes for its input → those \
+taken, −3 the pipe is full; no data: its input ends), 95 SIGNAL (an interrupt: Ctrl-C), 96 GONE \
+(handle = a pid of the calling machine: the fs handles held for it close; `at`'s UNBIND sends it). \
+A job belongs to the caller's machine: one nobody asks about for 15 s is killed, and a connection \
+that goes takes its jobs and fs handles with it. One call goes out at a time; calls in are served \
+meanwhile. A far machine that does not answer within 5 s: −8 (never retried: at most once). \
+Machines' names stay resolved for 60 s (a failed call drops the name). A first cut of the \
+proposal's stages 1 and 3."""
+
+[[op]]
+num = 80
+name = "CALL"
+summary = "Relay a request to a server of another machine"
+note = "swarm resolves the machine (a name without a dot is NAME.lan), sends the request there and answers with that machine's reply: its result, its header's words 8..24, its data."
+
+[op.request]
+length = "104 + the far request's data bytes (at most 4032)"
+data = [
+  { type = "bytes", name = "the machine's name", note = "32 bytes, zero-padded" },
+  { type = "bytes", name = "the server's name", note = "8 bytes, zero-padded" },
+  { type = "bytes", name = "the far request's header", note = "64 bytes: op, handle, length, mode" },
+  { type = "bytes", name = "the far request's data" },
+]
+
+[op.reply]
+result = "the far server's result"
+handle = "the far reply's word 8"
+length = "the far reply's word 16"
+mode = "the far reply's word 24"
+data = [{ type = "bytes", name = "the far reply's data", note = "its bytes in header word 56" }]
+
+[op.errors]
+"-1" = "a bad request (shorter than 104 bytes, longer than 4032)"
+"-4" = "no such machine, no swarm there, or no such server there"
+"-5" = "that machine does not export the server, or not that op (ro)"
+"-7" = "no room to park the request"
+"-8" = "the machine did not answer within 5 s"
+
+[[op]]
+num = 81
+name = "BIND"
+summary = "Send a process's file operations to another machine"
+note = "Its requests to swarm that are not swarm's own (its c2 is swarm's: SPAWN mode bit 3) go to that machine's fs from now on; those that waited for the BIND go now."
+
+[op.request]
+handle = "the process's pid"
+length = "the name's bytes (at most 31)"
+data = [{ type = "bytes", name = "the machine's name" }]
+
+[op.reply]
+result = "0"
+
+[op.errors]
+"-4" = "no such machine"
+"-6" = "no room (16 bound processes)"
+"-7" = "no room to park the request"
+
+[[op]]
+num = 82
+name = "UNBIND"
+summary = "No longer"
+
+[op.request]
+handle = "the process's pid"
+
+[op.reply]
+result = "0"
