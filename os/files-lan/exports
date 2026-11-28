@@ -1,6 +1,9 @@
 # The servers this machine answers for the other machines of its LAN
 # (os/servers/swarm.s): a line each, "NAME" or "NAME ro". On the LAN disks
-# (make lan, make wlan, the play page's LAN): files read-only, `on`, greetd.
+# (make lan, make wlan, the play page's LAN): files read-only, `on`, greetd
+# (as "hello", and under a name of the most bytes a name has: 24, when a
+# `greetd greeter-of-the-whole-lan &` serves it).
 fs ro
 swarm
 hello
+greeter-of-the-whole-lan

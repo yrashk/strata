@@ -34,9 +34,9 @@ and pipe for the handles passed, and asks the kernel to CREATE the process. The 
 child's parent. A command whose first word is exactly `ws` is made the server of the lowest empty \
 core, a busy one (CREATE flag bit 14: its clients, `term`, are placed on other cores); exactly `net`, the server of the lowest empty core and alone on it (proc keeps the endpoint \
 CREATE gives it, parked in the kernel, to send it CANCEL and CLEANUP; with no room to park it, \
-that net is stopped again and SPAWN answers −7). A command whose first word is exactly `swarm` \
-(os/servers/swarm.s), and any program spawned with mode bit 2, is made the server of the lowest empty \
-core as `ws` is. These stay ordinary \
+that net is stopped again and SPAWN answers −7). A program whose image says it is a server (its \
+code starts `j main` over three words, "SYS2", then "SERV": `greetd`, `swarm`), and any program \
+spawned with mode bit 2, is made the server of the lowest empty core as `ws` is. These stay ordinary \
 children (WAIT, KILL and Ctrl-C work) and may REGISTER. A bare-metal image (no "SYS2" marker) runs \
 as N threads, one on each of N contiguous cores without a server (N = 1 if the thread count is 0); a file as its handle 0 is copied \
 into its arena first (fs READALL to 0x80000, a0 = its length), and a file as its handle 1 gets its \
@@ -46,7 +46,8 @@ output at exit (0xC0000, as many bytes as the exit code, at most 64 KiB; the sta
 length = "the command's bytes (at most 440 are used)"
 mode = """bit 0: the child gets no endpoints at all (c1..c4 empty: not even proc's), a sandbox; \
 bit 1: pin the first thread to core `(mode >> 8) & 255` (not core 0); bit 2: the program becomes \
-the server of an empty core and may REGISTER (the shell's `-s`: a server any program can be); bit 3: \
+the server of an empty core and may REGISTER (the shell's `-s`: a server any program can be, even \
+one whose image does not say so); bit 3: \
 the child's c2 is the endpoint of `swarm`, not of fs, so its file operations go to the machine its \
 parent then BINDs it to (`at MACHINE CMD`; its image is still loaded here); bits 16..23: the arena's \
 size in MiB (0: 1 MiB)"""
@@ -63,7 +64,7 @@ result = "the child's pid (4..239)"
 
 [op.errors]
 "-4" = "no such program, or the first word is empty or longer than 24 bytes"
-"-5" = "no room: more than 6 threads, no run of N cores without a server that each take one more thread, the pinned core is 0 or has no room, or no empty core for `ws`, `net`, `swarm` or a program spawned with mode bit 2; mode bit 3 when no `swarm` runs"
+"-5" = "no room: more than 6 threads, no run of N cores without a server that each take one more thread, the pinned core is 0 or has no room, or no empty core for `ws`, `net`, a program whose image says it is a server or one spawned with mode bit 2; mode bit 3 when no `swarm` runs"
 "-6" = "no memory or no arena slot for the arena, or no free pid or process record"
 "-1" = "the file is not a program the kernel can run, or it is larger than 128 KiB"
 "-7" = "the kernel has no room to park the request"
@@ -202,11 +203,11 @@ num = 25
 name = "LOOKUP"
 summary = "An endpoint to a server, by name"
 note = """The registered names: proc, dev, fs, tty, pipe from boot, and what servers REGISTER (`ws`, \
-`net`). The endpoint names the core the name was registered with; `sys_lookup` moves it from c6 \
+`net`, `swarm`, `greetd`'s "hello"). A name is 1..24 bytes. The endpoint names the core the name was registered with; `sys_lookup` moves it from c6 \
 to the register the caller asks for."""
 
 [op.request]
-length = "the name's bytes (1..8)"
+length = "the name's bytes (1..24)"
 data = [{ type = "bytes", name = "the name" }]
 
 [op.reply]
@@ -214,7 +215,7 @@ result = "0"
 attachments = { c6 = "a send-only endpoint to the server's core, minted with the reply" }
 
 [op.errors]
-"-4" = "no such name, or a length of 0 or more than 8"
+"-4" = "no such name, or a length of 0 or more than 24"
 
 [[op]]
 num = 29
@@ -226,7 +227,7 @@ names, and register a name it holds again. Mode 1 is for net, at the end of its 
 no more calls to proc, which from then on sends it CANCEL and CLEANUP."""
 
 [op.request]
-length = "the name's bytes (1..8)"
+length = "the name's bytes (1..24)"
 mode = "bit 0: net only: it is ready for CANCEL and CLEANUP"
 data = [{ type = "bytes", name = "the name" }]
 
@@ -234,8 +235,8 @@ data = [{ type = "bytes", name = "the name" }]
 result = "0"
 
 [op.errors]
-"-1" = "a length of 0 or more than 8, or the caller is not in proc's table"
-"-5" = "the caller may not register: only a process made its core's server may (tty and pipe, and `ws`, `net`, `swarm` and programs spawned with mode bit 2); not proc, dev or fs, nor any other program. Mode bit 0 from any process but the net whose endpoint proc keeps"
+"-1" = "a length of 0 or more than 24, or the caller is not in proc's table"
+"-5" = "the caller may not register: only a process made its core's server may (tty and pipe, and `ws`, `net`, programs whose image says they are servers, such as `swarm` and `greetd`, and programs spawned with mode bit 2); not proc, dev or fs, nor any other program. Mode bit 0 from any process but the net whose endpoint proc keeps"
 "-6" = "the registry is full (16 names)"
 "-7" = "another process holds the name"
 
@@ -297,14 +298,14 @@ summary = "The pid registered under a name"
 note = "dev asks it before GRANT_FB (\"ws\") and GETNET (\"net\")."
 
 [op.request]
-length = "the name's bytes (1..8)"
+length = "the name's bytes (1..24)"
 data = [{ type = "bytes", name = "the name" }]
 
 [op.reply]
 result = "the pid; 0 for a server started at boot (proc, dev, fs, tty, pipe)"
 
 [op.errors]
-"-4" = "no such name, or a length of 0 or more than 8"
+"-4" = "no such name, or a length of 0 or more than 24"
 
 [[op]]
 num = 40

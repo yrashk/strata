@@ -12,10 +12,10 @@ holds = "net's endpoint (c3, in tty's place: swarm offers no tty); the clock (c7
 sources = ["os/servers/swarm.s"]
 dispatch = { file = "os/servers/swarm.s", first = ";\\s*dispatch on the op", last = "^\\s*call\\s+child_op" }
 calls = "message"
-note = """`swarm &` starts it (the LAN disks' rc): proc makes a program named exactly `swarm` the server of \
-an empty core. It relays requests over TCP (port 5640) to the swarm of another machine of the LAN \
+note = """`swarm &` starts it (the LAN disks' rc): its image says it is a server ("SERV" after "SYS2"), so \
+proc makes it the server of an empty core. It relays requests over TCP (port 5640) to the swarm of another machine of the LAN \
 (a switch's: `-N lan`), which makes them, as itself, to its own servers (fs, proc, pipe, or one a \
-program registered: `-s greetd`) when its `/etc/exports` names them (a line each, `NAME` or \
+program registered: `greetd`; a name is 1..24 bytes) when its `/etc/exports` names them (a line each, `NAME` or \
 `NAME ro`; fs `ro`: only READ, OPEN mode 0, CLOSE, CWD, STAT, STATFS, QUERY, TAGS2, GETATTR, FIND), \
 and sends back the reply. Any other request comes from a child bound to a machine (`at`): it is \
 sent to that machine's fs, after BIND (it waits for its BIND up to 3 s, then −1). Memory lent with \
@@ -39,10 +39,10 @@ summary = "Relay a request to a server of another machine"
 note = "swarm resolves the machine (a name without a dot is NAME.lan), sends the request there and answers with that machine's reply: its result, its header's words 8..24, its data."
 
 [op.request]
-length = "104 + the far request's data bytes (at most 4032)"
+length = "120 + the far request's data bytes (at most 4032)"
 data = [
   { type = "bytes", name = "the machine's name", note = "32 bytes, zero-padded" },
-  { type = "bytes", name = "the server's name", note = "8 bytes, zero-padded" },
+  { type = "bytes", name = "the server's name", note = "24 bytes, zero-padded" },
   { type = "bytes", name = "the far request's header", note = "64 bytes: op, handle, length, mode" },
   { type = "bytes", name = "the far request's data" },
 ]
@@ -55,7 +55,7 @@ mode = "the far reply's word 24"
 data = [{ type = "bytes", name = "the far reply's data", note = "its bytes in header word 56" }]
 
 [op.errors]
-"-1" = "a bad request (shorter than 104 bytes, longer than 4032)"
+"-1" = "a bad request (shorter than 120 bytes, longer than 4032)"
 "-4" = "no such machine, no swarm there, or no such server there"
 "-5" = "that machine does not export the server, or not that op (ro)"
 "-7" = "no room to park the request"

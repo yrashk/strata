@@ -197,9 +197,10 @@ test-list:
 
 # what the tests need built (the NEEDS of tools/tests.sh); run-tests.sh builds
 # them with one make -j
-.PHONY: build-main build-test-disks build-stdb-test build-forth build-small build-nostream build-ls1p build-ls32 build-ls16-4 build-ls4-32 build-f44 \
+.PHONY: build-main build-lan build-test-disks build-stdb-test build-forth build-small build-nostream build-ls1p build-ls32 build-ls16-4 build-ls4-32 build-f44 \
         build-wasm build-wasm-test build-wasm-rtl-test
 build-main: all examples os $(BUILD)/stdb
+build-lan: build-main $(BUILD)/disk-lan.img
 build-test-disks: $(BUILD)/http-test/disk.img $(BUILD)/isol-test/disk.img $(BUILD)/files-test/disk.img $(BUILD)/forth-test/disk.img $(BUILD)/far-test/disk.img $(BUILD)/paged-test/disk.img
 build-stdb-test: $(BUILD)/stdb-test $(BUILD)/stdb-many
 build-forth: $(BUILD)/forth.stx

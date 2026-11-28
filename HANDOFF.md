@@ -528,15 +528,19 @@ crashed in it, so the script hands its events to the viewer's handler.
 ## Messages between machines: swarm (started 2026-11-28)
 
 `doc/swarm-proposal.md` (its status line says what this first cut does
-differently): any program can be a server (`-s greetd &`: proc's SPAWN
-mode bit 2, an empty core's server, may REGISTER; 16 names); `swarm`
+differently): any program can be a server (its image says so, `"SERV"`
+after `"SYS2"`, as `greetd` and `swarm`; or the shell's `-s`, SPAWN mode
+bit 2, for any other): an empty core's server, may REGISTER; 16 names of
+1..24 bytes; `swarm`
 (`os/servers/swarm.s`, started by the LAN disks' rc) relays requests to
-other machines' servers over TCP port 5640 and serves theirs as
-`/etc/exports` allows (`os/files-lan/exports`: fs ro, swarm, hello);
+other machines' servers over TCP port 5640 (24-byte server names on the
+wire) and serves theirs as `/etc/exports` allows (`os/files-lan/exports`:
+fs ro, swarm, hello, greeter-of-the-whole-lan);
 `at MACHINE CMD` (SPAWN mode bit 3: the child's file operations go to that
 machine: `at beta ls /etc`), `on MACHINE CMD` (runs there: standard input
 and output passed, Ctrl-C an interrupt there, a second one a kill; `on
-beta ps`), `rcat`, `greet @MACHINE NAME`; `at` fetches a program only the
+beta ps`), `rcat`, `greet @MACHINE [-n SERVER] NAME` (`greetd [SERVER]
+&`); `at` fetches a program only the
 far machine has. Far jobs nobody asks about for 15 s are killed (the
 lease); a closed connection takes its jobs and fs handles. Spec
 `os/spec/swarm.toml`, `doc/strataos.md` 2.14. Tests `swarm` (mid, three

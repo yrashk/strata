@@ -25,7 +25,9 @@
 ;   -c N prog             pin prog to core N
 ;   -m N prog             give prog an arena of N MiB (default 1; at most 255)
 ;   -s prog               run prog as a server (an empty core's): it may REGISTER
-;                         a name that other programs LOOKUP (greetd)
+;                         a name that other programs LOOKUP. A program whose
+;                         image says it is one ("SERV" after "SYS2": greetd,
+;                         swarm) is a server without it
 ;   run prog              the same as `prog`
 ;   time cmd              run cmd, then print the wall time it took
 ;   # comment             the rest of the line is ignored
@@ -279,7 +281,7 @@ m_help:  .ascii "builtins:\n"           ; the help text
          .ascii "  $?  $$  $NAME     status, shell pid, variable;  \\x  x itself;  # comment\n" ; (continued)
          .ascii "  -n N prog         run as N threads on N cores;  -c N prog: on core N\n" ; (continued)
          .ascii "  -m N prog         run with N MiB of memory (an arena of N MiB)\n" ; (continued)
-         .ascii "  -s prog           run as a server: it may register a name (greetd)\n" ; (continued)
+         .ascii "  -s prog           run as a server, to register a name (greetd: no need)\n" ; (continued)
          .ascii "  sh FILE           run a script;  sh -c \"line\" runs one line\n" ; (continued)
          .ascii "editing: arrows, Home/End, ^A ^E ^K ^U ^W ^L, Tab completes, ^D exits\n" ; (continued)
          .ascii "files: no directories, tags; /a/b/f is f if it carries a and b\n" ; (continued)

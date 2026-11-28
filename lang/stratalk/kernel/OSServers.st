@@ -762,7 +762,7 @@ ProcServer >> spawn [
     "SPAWN: Start a program, with every request field zero (`spawn:` with an empty Dictionary)."
     ^self spawn: Dictionary new ]
 ProcServer >> spawn: args [
-    "SPAWN (5): Start a program. Request: length: the command's bytes (at most 440 are used); mode: bit 0: the child gets no endpoints at all (c1..c4 empty: not even proc's), a sandbox; bit 1: pin the first thread to core `(mode >> 8) & 255` (not core 0); bit 2: the program becomes the server of an empty core and may REGISTER (the shell's `-s`: a server any program can be); bit 3: the child's c2 is the endpoint of `swarm`, not of fs, so its file operations go to the machine its parent then BINDs it to (`at MACHINE CMD`; its image is still loaded here); bits 16..23: the arena's size in MiB (0: 1 MiB); data: thread count, descriptor of the child's handle 0, descriptor of the child's handle 1, descriptor of the child's handle 2, the command. Reply: result: the child's pid (4..239)."
+    "SPAWN (5): Start a program. Request: length: the command's bytes (at most 440 are used); mode: bit 0: the child gets no endpoints at all (c1..c4 empty: not even proc's), a sandbox; bit 1: pin the first thread to core `(mode >> 8) & 255` (not core 0); bit 2: the program becomes the server of an empty core and may REGISTER (the shell's `-s`: a server any program can be, even one whose image does not say so); bit 3: the child's c2 is the endpoint of `swarm`, not of fs, so its file operations go to the machine its parent then BINDs it to (`at MACHINE CMD`; its image is still loaded here); bits 16..23: the arena's size in MiB (0: 1 MiB); data: thread count, descriptor of the child's handle 0, descriptor of the child's handle 1, descriptor of the child's handle 2, the command. Reply: result: the child's pid (4..239)."
     ^self op: 5 named: 'SPAWN' args: args request: #(#(#u64 'thread count') #(#u64 'descriptor of the child''s handle 0') #(#u64 'descriptor of the child''s handle 1') #(#u64 'descriptor of the child''s handle 2') #(#bytes 'the command')) reply: #() ]
 ProcServer >> wait [
     "WAIT: Wait for a child to end, with every request field zero (`wait:` with an empty
@@ -809,14 +809,14 @@ ProcServer >> lookup [
      empty Dictionary)."
     ^self lookup: Dictionary new ]
 ProcServer >> lookup: args [
-    "LOOKUP (25): An endpoint to a server, by name. Request: length: the name's bytes (1..8); data: the name. Reply: result: 0; attachments: a send-only endpoint to the server's core, minted with the reply."
+    "LOOKUP (25): An endpoint to a server, by name. Request: length: the name's bytes (1..24); data: the name. Reply: result: 0; attachments: a send-only endpoint to the server's core, minted with the reply."
     ^self op: 25 named: 'LOOKUP' args: args request: #(#(#bytes 'the name')) reply: #() ]
 ProcServer >> opRegister [
     "REGISTER: Give a name to the caller's core, with every request field zero (`opRegister:` with
      an empty Dictionary)."
     ^self opRegister: Dictionary new ]
 ProcServer >> opRegister: args [
-    "REGISTER (29): Give a name to the caller's core. Request: length: the name's bytes (1..8); mode: bit 0: net only: it is ready for CANCEL and CLEANUP; data: the name. Reply: result: 0."
+    "REGISTER (29): Give a name to the caller's core. Request: length: the name's bytes (1..24); mode: bit 0: net only: it is ready for CANCEL and CLEANUP; data: the name. Reply: result: 0."
     ^self op: 29 named: 'REGISTER' args: args request: #(#(#bytes 'the name')) reply: #() ]
 ProcServer >> sched [
     "SCHED: The time slice and the switch rates; set the slice, with every request field zero
@@ -837,7 +837,7 @@ ProcServer >> whois [
      Dictionary)."
     ^self whois: Dictionary new ]
 ProcServer >> whois: args [
-    "WHOIS (39): The pid registered under a name. Request: length: the name's bytes (1..8); data: the name. Reply: result: the pid; 0 for a server started at boot (proc, dev, fs, tty, pipe)."
+    "WHOIS (39): The pid registered under a name. Request: length: the name's bytes (1..24); data: the name. Reply: result: the pid; 0 for a server started at boot (proc, dev, fs, tty, pipe)."
     ^self op: 39 named: 'WHOIS' args: args request: #(#(#bytes 'the name')) reply: #() ]
 ProcServer >> guest [
     "GUEST: Start a guest OS on whole cores, with every request field zero (`guest:` with an empty
@@ -891,7 +891,7 @@ SwarmServer >> call [
      with an empty Dictionary)."
     ^self call: Dictionary new ]
 SwarmServer >> call: args [
-    "CALL (80): Relay a request to a server of another machine. Request: length: 104 + the far request's data bytes (at most 4032); data: the machine's name, the server's name, the far request's header, the far request's data. Reply: handle: the far reply's word 8; length: the far reply's word 16; mode: the far reply's word 24; result: the far server's result; data: the far reply's data."
+    "CALL (80): Relay a request to a server of another machine. Request: length: 120 + the far request's data bytes (at most 4032); data: the machine's name, the server's name, the far request's header, the far request's data. Reply: handle: the far reply's word 8; length: the far reply's word 16; mode: the far reply's word 24; result: the far server's result; data: the far reply's data."
     ^self op: 80 named: 'CALL' args: args request: #(#(#bytes 'the machine''s name') #(#bytes 'the server''s name') #(#bytes 'the far request''s header') #(#bytes 'the far request''s data')) reply: #(#(#bytes 'the far reply''s data')) ]
 SwarmServer >> bind [
     "BIND: Send a process's file operations to another machine, with every request field zero

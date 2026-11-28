@@ -511,6 +511,10 @@ greater length.
     (`swarm &`, the LAN disks' rc): relays requests to the servers of the
     other machines of a LAN, and makes theirs to its own servers as its
     `/etc/exports` allows.
+  - and any program whose image says it is a server (2.14: the word
+    `"SERV"` after `"SYS2"`, as `swarm` and `greetd`), or that the shell
+    starts with `-s`: the server of an empty core of its own, which may
+    REGISTER names.
 - **Boot order.** The kernel itself loads `dev`, `blk`, `db`, `fs` and
   `proc` from the disk (with the firmware's block routines: `fs`, and the
   store under it, must exist before anything can be loaded through it) and
@@ -1097,7 +1101,7 @@ Common error results: -1 failed / invalid, -2 interrupted, -3 would block,
 | 17 | SIGNAL | handle = pid | 0 (2.5) |
 | 22 | CATCH | handle = 1 / 0 | 0 |
 | 25 | LOOKUP | data = a server's name ("fs", "tty", "pipe", "dev", "ws") | 0, and a send-only endpoint to that server arrives with the reply (in c6; `sys_lookup` puts it where the caller asks); -4 none |
-| 29 | REGISTER | data = name | 0: the caller is now that server; the entry dies with the process. -5 unless the caller was started as its core's server (the boot servers, and `ws` and `net`); -6 the registry (8 names) is full; -7 if another live process holds the name |
+| 29 | REGISTER | data = name (1..24 bytes, as for LOOKUP and WHOIS) | 0: the caller is now that server; the entry dies with the process. -5 unless the caller was started as its core's server (the boot servers, `ws` and `net`, a program whose image says it is a server, one started with SPAWN mode bit 2); -6 the registry (16 names) is full; -7 if another live process holds the name |
 | 30 | SCHED | handle = 0 read / 1 set (length = slice in ticks, 100..100000) | read: data u64 slice, switches per second (all cores), KiB moved per second, both since the last read; set forwards to the kernel's TUNE: 0 / -1 |
 | 31 | CORES | | count; data: 32-byte records u8 core, pid running (0 none), runnable, processes, flags (2 server, 4 alone); 3 reserved; u32 switches, u32 KiB moved |
 | 39 | WHOIS | data = name | the pid registered under it (0 for the boot servers); -4 none. `dev` asks it before GRANT_FB |
@@ -2659,17 +2663,22 @@ A guest's cores show in `cores` (and `ps`) as a guest's: they carry the
 
 A first cut of `doc/swarm-proposal.md` (its stages 1 and 3, data only):
 
-- **Any program can be a server.** SPAWN mode bit 2 (the shell's `-s`)
-  makes the program the server of an empty core, as `ws` is, so it may
-  REGISTER a name that other programs LOOKUP; the registry holds 16 names.
-  `-s greetd &` serves "hello" (GREET a name, COUNT); `greet NAME` calls
-  it. (The proposal's sharing of a core by server index is later work: a
-  user server takes a core of its own.)
-- **`swarm`** (`os/servers/swarm.s`; `swarm &` in the LAN disks' rc; proc
-  makes the program of that name the server of an empty core). It keeps
+- **Any program can be a server.** A program says so in its image: its
+  code starts with a jump over three words, `"SYS2"`, then `"SERV"`
+  (`j main`, `.word 0x32535953`, `.word 0x56524553`). proc reads that
+  when fs has loaded the image and makes the program the server of an
+  empty core, as `ws` is, so it may REGISTER a name that other programs
+  LOOKUP: a name is 1..24 bytes, and the registry holds 16. SPAWN mode
+  bit 2 (the shell's `-s`) does the same for a program that does not say
+  so. `greetd &` serves "hello" (GREET a name, COUNT), `greetd NAME &`
+  the same under NAME; `greet [-n NAME] WHO` calls it. (The proposal's
+  sharing of a core by server index is later work: a user server takes a
+  core of its own.)
+- **`swarm`** (`os/servers/swarm.s`; `swarm &` in the LAN disks' rc; its
+  image says it is a server). It keeps
   `net`'s endpoint in c3 (it offers no tty) and listens on TCP port 5640.
   A local program asks it to relay a request (CALL, `os/lib/swarmc.s`:
-  machine, server, header, data); it sends that, as a frame, to the
+  machine, server (24 bytes), header, data); it sends that, as a frame, to the
   machine's swarm, which makes the request to its own server, as itself,
   and sends back the reply (header and data). A machine is a LAN name (a
   name without a dot is `NAME.lan`; names stay resolved for 60 s, and a
@@ -2680,7 +2689,9 @@ A first cut of `doc/swarm-proposal.md` (its stages 1 and 3, data only):
   others, a line each, `NAME` or `NAME ro` (fs read-only: READ, OPEN mode
   0, CLOSE, CWD, STAT, STATFS, QUERY, TAGS2, GETATTR, FIND); `swarm` for
   `on`. No file: nothing (−5). The LAN disks (`make lan`, `make wlan`, the
-  play page's LAN) carry `fs ro`, `swarm`, `hello`. The switch is the only
+  play page's LAN) carry `fs ro`, `swarm`, `hello` and
+  `greeter-of-the-whole-lan` (a name of 24 bytes, for `greetd
+  greeter-of-the-whole-lan &`). The switch is the only
   gate (no secret yet).
 - **Programs.** `at MACHINE CMD`: CMD runs here, but its c2 is swarm's
   (SPAWN mode bit 3) and `at` BINDs it to MACHINE, so its file operations go
@@ -2693,8 +2704,8 @@ A first cut of `doc/swarm-proposal.md` (its stages 1 and 3, data only):
   and exits with what the shell would give CMD's status (130 killed). Ctrl-C
   is an interrupt for CMD there (SIGNAL: a program that catches it, such as
   `ping`, ends as it chooses); a second one kills it. `rcat MACHINE PATH`:
-  OPEN, READ, CLOSE to MACHINE's fs spelled out. `greet @MACHINE NAME`:
-  greetd on MACHINE.
+  OPEN, READ, CLOSE to MACHINE's fs spelled out. `greet @MACHINE [-n
+  SERVER] NAME`: greetd on MACHINE.
 - **Nothing left behind.** A far job belongs to the caller's machine: one
   nobody asks about for 15 s is killed (its `on` was killed, or its machine
   went), and a connection that closes takes its jobs and the fs handles its

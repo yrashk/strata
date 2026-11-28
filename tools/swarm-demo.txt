@@ -6,11 +6,12 @@ waitfor alpha swarm: port
 waitfor beta swarm: port
 waitfor gamma swarm: port
 wait 2
-# beta: a server any program can be (-s), which registers "hello"
+# beta: a server any program can be (greetd's image says it is one: no -s),
+# which registers "hello"
 focus beta
 type \n
 wait 0.5
-type -s greetd &\n
+type greetd &\n
 wait 2
 focus gamma
 type \n

@@ -3,10 +3,13 @@
 # three emulators on a switch's LAN. alpha and beta boot from disk-lan.img
 # (rc: net, swarm; /etc/exports: fs ro, swarm, hello); gamma from the ordinary
 # disk, starting swarm by hand: it has no /etc/exports, so it serves nothing.
-# On beta, `-s greetd &` makes a program a server (proc's SPAWN mode bit 2)
-# that registers "hello". From alpha:
+# On beta, `greetd &` is a server with no `-s` (its image says so: "SERV"
+# after "SYS2") that registers "hello", and `greetd greeter-of-the-whole-lan &`
+# one under a name of 24 bytes, the most a name has (beta's own `greet -n` asks
+# it first). From alpha:
 #   - a custom server on another machine: `greet @beta alpha` (beta's console
-#     says it greeted, for the pid of beta's swarm);
+#     says it greeted, for the pid of beta's swarm), and the long name through
+#     swarm: `greet @beta -n greeter-of-the-whole-lan alpha`;
 #   - another machine's files: `at beta ls /etc`, `at beta cat /etc/exports`
 #     (the ordinary ls and cat, their c2 swarm's: SPAWN mode bit 3), `rcat beta
 #     /doc/motd` (fs requests spelled out), and `at beta touch /x` refused
@@ -38,11 +41,12 @@ check() { # check FILE PATTERN what
   if ! grep -q -- "$2" "$1"; then echo "  missing in $(basename "$1" .out): $3" | tee -a "$tmp/missing"; fail=1; fi
 }
 cp "$b/disk-lan.img" "$tmp/alpha.img"; cp "$b/disk-lan.img" "$tmp/beta.img"; cp "$2" "$tmp/gamma.img"
-printf 'cp /bin/seq /bin/fseq\nsleep 2\n-s greetd &\nsleep 80\n' >"$tmp/beta.txt"
+printf 'cp /bin/seq /bin/fseq\nsleep 2\ngreetd &\ngreetd greeter-of-the-whole-lan &\nsleep 1\ngreet -n greeter-of-the-whole-lan beta\nsleep 80\n' >"$tmp/beta.txt"
 printf 'net &\nswarm &\nsleep 80\n' >"$tmp/gamma.txt"
 cat >"$tmp/alpha.txt" <<'EOF'
 sleep 6
 greet @beta alpha
+greet @beta -n greeter-of-the-whole-lan alpha
 at beta ls /etc
 at beta cat /etc/exports
 rcat beta /doc/motd
@@ -82,8 +86,11 @@ pg=$!
 run alpha ",ip=1"
 ea=$?
 wait $pb $pg
-check "$tmp/alpha.out" 'swarm: port 5640, exporting: fs (ro) swarm hello' "alpha's swarm and its exports"
-check "$tmp/beta.out" '^greetd: serving "hello"' "beta's greetd, a server started with -s"
+check "$tmp/alpha.out" 'swarm: port 5640, exporting: fs (ro) swarm hello greeter-of-the-whole-lan' "alpha's swarm and its exports"
+check "$tmp/beta.out" '^greetd: serving "hello"' "beta's greetd, a server without -s"
+check "$tmp/beta.out" '^greetd: serving "greeter-of-the-whole-lan"' "beta's greetd under a 24-byte name"
+check "$tmp/beta.out" '^hello, beta: greeting 1 from greetd' "greet -n greeter-of-the-whole-lan on beta: a long name looked up"
+check "$tmp/alpha.out" '^hello, alpha: greeting 2 from greetd' "greet @beta -n greeter-of-the-whole-lan: a long name through swarm"
 check "$tmp/alpha.out" '^hello, alpha: greeting 1 from greetd' "greet @beta: the custom server on beta answered"
 check "$tmp/beta.out" '^greetd: greeted alpha for pid' "beta's console: the greeting, for beta's swarm"
 check "$tmp/alpha.out" '^exports  *[0-9]' "at beta ls /etc: beta's files"
@@ -111,7 +118,7 @@ sed -n '/^--lease-over/,/^--end/p' "$tmp/alpha.out" | grep -q ' spin' &&
 [ -n "${KEEP:-}" ] && cp "$tmp"/*.out "$KEEP"/   # (KEEP=DIR: the consoles, to read)
 [ $ea -eq 0 ] || { echo "  alpha's exit status: $ea"; fail=1; }
 if [ $fail -eq 0 ]; then
-  printf '%-14s OK    three machines: a custom server, files (at, rcat; ro), processes (on: output, input, status), a far-only program, the lease, refusals\n' swarm
+  printf '%-14s OK    three machines: custom servers (no -s; a 24-byte name), files (at, rcat; ro), processes (on: output, input, status), a far-only program, the lease, refusals\n' swarm
 else
   printf '%-14s FAIL\n' swarm
   for m in alpha beta gamma; do echo "---- $m"; tail -45 "$tmp/$m.out"; done

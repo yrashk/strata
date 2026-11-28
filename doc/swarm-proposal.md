@@ -3,9 +3,11 @@
 Status: all five decisions are taken (section 4, 2026-11-28). A first cut of
 steps 0, 1 and 3 is built (2026-11-28; `doc/strataos.md` 2.14, test `swarm`,
 `make swarm-demo`), with these differences from the design below: a server
-any program can be (`-s`, SPAWN mode bit 2) takes an empty core of its own,
-as `ws` does, rather than an index on a shared core, and the registry holds
-16 names, not 32 (no reserved names yet); `swarm` is the server of an empty
+any program can be (its image says so: `"SERV"` after `"SYS2"`; or `-s`,
+SPAWN mode bit 2, for one that does not) takes an empty core of its own, as
+`ws` does, rather than an index on a shared core, and the registry holds 16
+names of up to 24 bytes (the wire and CALL carry 24-byte server names), not
+32 of 8 (no reserved names yet); `swarm` is the server of an empty
 core of its own too, and keeps `net`'s endpoint in c3 (so it offers no tty),
 instead of index 1 on `net`'s core; there is no binding number in word 56:
 `at` uses SPAWN mode bit 3 (the child's c2 is swarm's) and BIND by pid, and
