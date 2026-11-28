@@ -744,22 +744,23 @@ boot: $(BUILD)/strata-emu os
 boot-net: boot
 
 # a LAN of N StrataOS machines on a switch (tools/lan.sh: tmux windows, disks
-# kept in build/lan/): make lan [N=3] [NAT=1] [WITH_RTL=1] [WIN=1] [FRESH=1]
+# kept in build/lan/): make lan [N=3] [NAT=1] [WITH_RTL=1] [WIN=1] [FRESH=1 | KEEP=1]
 N ?= 3
 # the same LAN in one window: strata-wlan starts the switch and N machines,
 # each booting into the window server, tiled (or a window each: WINDOWS=1);
 # keys and shortcuts in tools/strata-wlan.c. make wlan [N=4] [NAT=1] [WITH_RTL=1]
-# [FRESH=1] [ZOOM=fit|PERCENT]
+# [FRESH=1 | KEEP=1] [ZOOM=fit|PERCENT] (each machine's disk is copied again when
+# the OS's disk has changed since; KEEP=1 keeps the old ones, FRESH=1 always copies)
 WN ?= 4
 # (12 cores, as make boot: the window server and the network server need them)
 LAN_CORES ?= 12
 wlan: all os $(BUILD)/disk-wlan.img
 	@$(if $(SDL_LIBS),,echo "make wlan needs SDL2 (pkg-config sdl2)"; exit 1)
 	@$(BUILD)/strata-wlan -n $(if $(filter command line,$(origin N)),$(N),$(WN)) -c $(LAN_CORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) \
-	  $(if $(FRESH),-f) $(if $(WINDOWS),-w) $(if $(ZOOM),-z $(ZOOM))
+	  $(if $(FRESH),-f) $(if $(KEEP),-k) $(if $(WINDOWS),-w) $(if $(ZOOM),-z $(ZOOM))
 
 lan: all os $(BUILD)/disk-lan.img
-	@tools/lan.sh -n $(N) -c $(LAN_CORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) $(if $(WIN),-w) $(if $(FRESH),-f)
+	@tools/lan.sh -n $(N) -c $(LAN_CORES) $(if $(NAT),-u) $(if $(WITH_RTL),-r) $(if $(WIN),-w) $(if $(FRESH),-f) $(if $(KEEP),-k)
 
 boot-ws: $(BUILD)/strata-emu $(BUILD)/bootrom.stx $(BUILD)/disk-ws.img
 	@cp $(BUILD)/disk-ws.img $(BUILD)/disk-run.img

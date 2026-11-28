@@ -493,7 +493,11 @@ a machine ends its run when the viewer that started it is gone; the strips
 show the address and name the switch gave, which the machine writes there).
 A machine says bye to the switch at exit and on SIGTERM/SIGHUP; one that
 could not (killed) is replaced when it starts again: a hello from the same
-computer for a member's name and number takes that member's place.
+computer for a member's name and number takes that member's place. Each
+machine keeps its disk (`build/wlan/NAME.img`, `build/lan/NAME.img`) between
+runs while the disk it was copied from is unchanged (`NAME.img.src` records
+it); when that disk has been rebuilt it gets a fresh copy (`KEEP=1` keeps the
+old one, `FRESH=1` always copies).
 Tiles in a grid or a window each; zoom Fit or 10..400% (a slider, MOD+=/-,
 MOD+0); focus by click or MOD+1..9; MOD+Enter maximises one; MOD is Cmd, or
 Ctrl+Shift. Its labels use the OS's body font (`gen_font.py --c`). Disks,

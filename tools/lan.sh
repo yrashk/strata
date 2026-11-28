@@ -8,7 +8,7 @@
 # `strata-lan` (Ctrl-B N for the next one; Ctrl-B D leaves them running);
 # without it, the command lines are printed, one per terminal.
 #
-#   tools/lan.sh [-n N] [-u] [-r] [-w] [-f] [-p PORT] [-c CORES]
+#   tools/lan.sh [-n N] [-u] [-r] [-w] [-f | -k] [-p PORT] [-c CORES]
 #     -n N     machines (default 3, at most 24)
 #     -u       the switch's NAT uplink: the machines reach the real network
 #              (10.0.2.2 is this computer; only when this starts the switch)
@@ -16,6 +16,9 @@
 #              minute to the prompt), the others the emulator
 #     -w       a window (the framebuffer) for each machine; else console only
 #     -f       fresh disks
+#     -k       keep each machine's disk even when build/disk-lan.img has
+#              changed since it was copied (without -f or -k a new one is
+#              copied then: the OS was rebuilt)
 #     -p PORT  the switch's port (default 8766: the default of -N lan and of
 #              the play page)
 #     -c N     the emulator's cores (default 12, as make boot)
@@ -27,7 +30,7 @@
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 b="$here/${BUILD:-build}"
-n=3; up=""; rtl=0; win=0; fresh=0; port=8766; cores=12
+n=3; up=""; rtl=0; win=0; fresh=0; keep=0; port=8766; cores=12
 while [ $# -gt 0 ]; do
   case $1 in
     -n) n=$2; shift ;;
@@ -35,9 +38,10 @@ while [ $# -gt 0 ]; do
     -r) rtl=1 ;;
     -w) win=1 ;;
     -f) fresh=1 ;;
+    -k) keep=1 ;;
     -p) port=$2; shift ;;
     -c) cores=$2; shift ;;
-    *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
   esac
   shift
 done
@@ -65,7 +69,13 @@ i=0
 for name in $names; do
   [ $i -lt "$n" ] || break
   img="$b/lan/$name.img"
-  if [ $fresh -eq 1 ] || [ ! -e "$img" ]; then cp "$b/disk-lan.img" "$img"; fi
+  stamp=$(cksum <"$b/disk-lan.img")          # (what its disk was copied from)
+  if [ $fresh -eq 1 ] || [ ! -e "$img" ] ||
+     { [ $keep -eq 0 ] && [ "$(cat "$img.src" 2>/dev/null)" != "$stamp" ]; }; then
+    [ -e "$img" ] && [ $fresh -eq 0 ] && echo "lan.sh: $name: a fresh disk (build/disk-lan.img changed since; -k keeps old disks)"
+    cp "$b/disk-lan.img" "$img"
+    echo "$stamp" >"$img.src"
+  fi
   if [ $i -eq 0 ] && [ $rtl -eq 1 ]; then sim="$b/strata-rtl -T virtual"; else sim="$b/strata-emu -c $cores"; fi
   cmd="$sim $g -N lan:127.0.0.1:$port,name=$name,ip=$((i + 1)) -d $img $b/bootrom.stx"
   cmds="$cmds$name	$cmd

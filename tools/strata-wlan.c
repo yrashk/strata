@@ -1,6 +1,6 @@
 /* strata-wlan: several StrataOS machines on one LAN, in one window.
  *
- *   strata-wlan [-n N] [-u] [-r] [-f] [-w] [-z fit|PERCENT] [-p PORT] [-c CORES]
+ *   strata-wlan [-n N] [-u] [-r] [-f | -k] [-w] [-z fit|PERCENT] [-p PORT] [-c CORES]
  *               [-d DISK] [-o DIR] [-T SCRIPT]
  *
  * It starts a switch (tools/strata-switch.c) unless one listens on PORT, and N
@@ -34,7 +34,12 @@
  *   -n N      machines (1..24, default 4)
  *   -u        the switch's NAT uplink (strata-switch -n), when this starts it
  *   -r        the first machine is the RTL simulator (-T virtual: slow)
- *   -f        fresh disks (else each machine keeps DIR/NAME.img between runs)
+ *   -f        fresh disks
+ *   -k        keep each machine's disk even when the disk it was copied from
+ *             has changed since (the OS rebuilt): for files made on it
+ *             (without -f or -k: a machine keeps DIR/NAME.img between runs
+ *             while the disk it came from is the same: path, size and time,
+ *             kept in DIR/NAME.img.src; a new one is copied when that changed)
  *   -w        start with a window per machine
  *   -z        the zoom to start with (default fit)
  *   -p        the switch's port (default 8766)
@@ -107,7 +112,7 @@ static int nm = 4;
 
 static char dir[1024], bin[1024], disk[1024], rom[1024];
 static unsigned port = 8766, cores = 12;   /* (12, as make boot: the window server and the network server need them) */
-static bool uplink, rtl0, fresh, windows_mode;
+static bool uplink, rtl0, fresh, keep_disks, windows_mode;
 static double zoom = 0;        /* 0: fit; else 0.10 .. 4.00 */
 static int focus = 0, maxed = -1;
 static int sx, sy;             /* tiles: the scroll offset (output pixels) */
@@ -195,10 +200,29 @@ static void unmap(Mach *k) {
   if (k->shm) munmap(k->shm, k->size);
   k->shm = NULL;
 }
+/* What a machine's disk was copied from: the source's path, size and time. */
+static void disk_stamp(char *out, size_t n) {
+  struct stat st;
+  char real[1024];
+  if (!realpath(disk, real)) snprintf(real, sizeof real, "%s", disk);
+  if (stat(disk, &st)) memset(&st, 0, sizeof st);
+  snprintf(out, n, "%s %lld %lld\n", real, (long long)st.st_size, (long long)st.st_mtime);
+}
 static void launch(Mach *k) {
-  if (fresh || access(k->img, F_OK)) {
+  char src[1100], want[1200], had[1200] = "";
+  snprintf(src, sizeof src, "%s.src", k->img);
+  disk_stamp(want, sizeof want);
+  FILE *f = fopen(src, "r");
+  if (f) { if (!fgets(had, sizeof had, f)) had[0] = 0; fclose(f); }
+  bool missing = access(k->img, F_OK) != 0, changed = !missing && strcmp(had, want);
+  if (fresh || missing || (changed && !keep_disks)) {
+    if (changed && !fresh)
+      fprintf(stderr, "strata-wlan: %s: a fresh disk (%s changed since %s's was copied from it; -k keeps old disks)\n",
+              k->name, disk, k->name);
     if (!copy_file(disk, k->img)) die("cannot copy the disk to %s", k->img);
-  }
+    if ((f = fopen(src, "w"))) { fputs(want, f); fclose(f); }
+  } else if (changed)
+    fprintf(stderr, "strata-wlan: %s: keeping its disk, copied from an older %s (-k)\n", k->name, disk);
   unmap(k);
   unlink(k->fb);
   k->seq = 0;
@@ -993,6 +1017,7 @@ int main(int argc, char **argv) {
     if (!strcmp(a, "-u")) uplink = true;
     else if (!strcmp(a, "-r")) rtl0 = true;
     else if (!strcmp(a, "-f")) fresh = true;
+    else if (!strcmp(a, "-k")) keep_disks = true;
     else if (!strcmp(a, "-w")) windows_mode = true;
     else if (v && !strcmp(a, "-n")) { nm = atoi(v); i++; }
     else if (v && !strcmp(a, "-z")) { zoom = !strcmp(v, "fit") ? 0 : atof(v) / 100; i++; }
@@ -1002,7 +1027,7 @@ int main(int argc, char **argv) {
     else if (v && !strcmp(a, "-o")) { snprintf(dir, sizeof dir, "%s", v); i++; }
     else if (v && !strcmp(a, "-T")) { scr = v; i++; }
     else {
-      fprintf(stderr, "usage: strata-wlan [-n N] [-u] [-r] [-f] [-w] [-z fit|PERCENT] [-p PORT] [-c CORES] [-d DISK] [-o DIR] [-T SCRIPT]\n");
+      fprintf(stderr, "usage: strata-wlan [-n N] [-u] [-r] [-f | -k] [-w] [-z fit|PERCENT] [-p PORT] [-c CORES] [-d DISK] [-o DIR] [-T SCRIPT]\n");
       return 2;
     }
   }

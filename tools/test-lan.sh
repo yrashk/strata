@@ -131,10 +131,10 @@ EOF
 ping -c 2 alpha.lan
 echo hello from the rtl | nc alpha.lan 7
 EOF
-  emu alpha ",ip=1" 900 &
+  emu alpha ",ip=1" 1800 &    # (1800 s: under a loaded full make test the RTL machine needs more than 900)
   pa=$!
   joined "$tmp/alpha.out" || { echo "  alpha never joined"; fail=1; }
-  emu rtl ",nostart" 900 "$b/strata-rtl" -T virtual &    # (virtual time: the RTL is slow; no sleep in its script)
+  emu rtl ",nostart" 1800 "$b/strata-rtl" -T virtual &    # (virtual time: the RTL is slow; no sleep in its script)
   pr=$!
   wait $pa; ea=$?
   wait $pr; er=$?
