@@ -56,6 +56,12 @@ t store        mid  build-main "emu os stdb" "tools/test-store.sh $OS"
 t files        fast "build-main build-test-disks" "emu stdb" 'tools/test-files.sh $B/bootrom.stx $B/files-test/disk.img'
 t net          mid  build-main "emu os" "tools/test-net.sh $OS"
 t lan-switch   fast build-main "\$B/strata-switch tools/strata-switch.c common/wskey.h common/netnat.h tools/test-lan-switch.out" 'python3 tools/test-lan-switch.py $B/strata-switch'
+# (the JavaScript switch, site/play/switch.js, on the same script: the same answers)
+if command -v node >/dev/null 2>&1; then
+  t lan-switch-js fast build-main "site/play/switch.js tools/switch-node.mjs tools/test-lan-switch.py tools/test-lan-switch.out" 'python3 tools/test-lan-switch.py "node tools/switch-node.mjs"'
+else
+  skip lan-switch-js "needs node"
+fi
 t lan          mid  build-main "emu os \$B/strata-switch common/net.h" "tools/test-lan.sh $OS"
 t lan-nat      mid  build-main "emu os \$B/strata-switch common/net.h common/netnat.h tools/net-echo.py" "tools/test-lan.sh -n $OS"
 t wlan         mid  build-main "emu os \$B/strata-wlan \$B/strata-switch common/wlan.h common/display.h" "tools/test-wlan.sh $OS"
@@ -167,7 +173,7 @@ D='$B'
 
 # ---- the WebAssembly builds under node ------------------------------------------------
 if command -v node >/dev/null 2>&1 && command -v "${EMCC:-emcc}" >/dev/null 2>&1; then
-  t wasm full build-wasm-test "emu sasm ex forth wasm \$B/ws/wsdemo.stx \$B/netrelay $OS" 'tools/test-wasm.sh'
+  t wasm full build-wasm-test "emu sasm ex forth wasm \$B/ws/wsdemo.stx \$B/netrelay \$B/disk-lan.img site/play/net.js site/play/switch.js tools/switch-node.mjs tools/wasm-run.js $OS" 'tools/test-wasm.sh'
 else
   skip wasm "needs node and ${EMCC:-emcc}"
 fi

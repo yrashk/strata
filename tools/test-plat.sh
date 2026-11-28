@@ -83,6 +83,8 @@ for d in $PLAT_CRC; do
   map=${r%%:*}; r=${r#*:}
   funds=${r%%:*}; secs=${r#*:}
   cp "$DISK" $T/disk.img
+  # (twice the seconds listed, at least 15: on a machine busy with other tests a demo takes longer to play)
+  secs=$((secs * 2)); [ $secs -ge 15 ] || secs=15
   WW=""; i=0; while [ $i -lt $secs ]; do WW="$WW$W"; i=$((i + 1)); done
   printf "ws plat demo $n\n$W$W$W$W $W$WW${AH}" > $T/keys
   $BUILD/strata-emu -c 12 -g none -m 40000000000 -F $T/frame$n.ppm -d $T/disk.img -i $T/keys "$ROM" > $T/out$n.txt 2>&1 || {

@@ -1242,9 +1242,12 @@ endpoint in \reg{c6} (no network call returns a capability, so nothing else land
 sockets are ordinary handles (server register 6): \texttt{sys\_read}, \texttt{sys\_write} and
 \texttt{sys\_close} work on them. The programs are \texttt{ping} (until Ctrl-C or \texttt{-c}~$n$),
 \texttt{host} (a name's addresses), \texttt{nc} (TCP and UDP, client and listener), \texttt{tcpecho}
-(an echo server), \texttt{ifconfig} and \texttt{netstat}; they take host names. Two simulators joined
-with \texttt{-N udp:\ldots} are two machines on one link (\texttt{tools/test-net.sh} runs both); with
-\texttt{-N nat} the machine is on the real network.
+(an echo server), \texttt{ifconfig}, \texttt{netstat} and \texttt{lan} (the members of a switch's
+LAN); they take host names. Two simulators joined with \texttt{-N udp:\ldots} are two machines on one
+link (\texttt{tools/test-net.sh} runs both); with \texttt{-N nat} the machine is on the real network;
+with \texttt{-N lan} it is one of any number of machines on a switch (\texttt{tools/strata-switch.c}),
+10.0.0.$n$ by the host number the switch gives, which the server takes from STATUS and keeps
+following, and each machine is also \textit{name}\texttt{.lan}.
 
 \textbf{DNS.} RESOLVE sends an A query over UDP to port 53 of the first resolver (8.8.8.8 unless the
 file \texttt{resolv} names others), with a random ID from a fresh port; the answer must carry the ID

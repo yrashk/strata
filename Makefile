@@ -331,7 +331,7 @@ UTILS   := sh ls cat rm df ps free uptime date devs hexdump cores sched seq grep
 SPROGS  := $(patsubst $(BUILD)/prog/db,$(BUILD)/sys/db,$(patsubst %,$(BUILD)/prog/%,$(SERVERS)))
 UPROGS  := $(patsubst %,$(BUILD)/prog/%,$(UTILS))
 # the network programs (os/servers/net.s is the server): no sources on the disk
-NETUTILS := ping nc tcpecho ifconfig netstat host httpd
+NETUTILS := ping nc tcpecho ifconfig netstat host httpd lan
 NPROGS  := $(patsubst %,$(BUILD)/prog/%,$(NETUTILS))
 USRCS   := $(patsubst %,$(BUILD)/src/%.s,$(filter-out guest,$(UTILS)))  # guest: binary on the disk, source kept off /src (unchanged listing)
 EXSRCS  := $(patsubst %,$(BUILD)/src/%.s,$(OS_EXAMPLES))
@@ -1054,13 +1054,14 @@ bench: $(BUILD)/strata-emu examples $(BUILD)/forth.stx
 EMCC ?= emcc
 WEB := $(BUILD)/web
 WEB_IMAGES := $(BUILD)/bootrom.stx $(BUILD)/disk.img $(BUILD)/disk-ws.img $(BUILD)/disk-wdoom.img $(BUILD)/forth.stx \
+              $(BUILD)/disk-lan.img $(BUILD)/disk-wlan.img \
               $(BUILD)/examples/gfx.stx $(BUILD)/examples/hello.stx $(BUILD)/examples/mandel.stx \
               $(BUILD)/ws/wsdemo.stx
 .PHONY: web-assets wasm web-code web-site test-wasm
 web-assets: $(WEB_IMAGES)
 
 build-wasm: $(WEB)/strata-emu.js
-build-wasm-test: $(WEB)/strata-emu.js $(BUILD)/strata-emu $(BUILD)/sasm examples $(BUILD)/forth.stx $(BUILD)/ws/wsdemo.stx $(BUILD)/netrelay os
+build-wasm-test: $(WEB)/strata-emu.js $(BUILD)/strata-emu $(BUILD)/sasm examples $(BUILD)/forth.stx $(BUILD)/ws/wsdemo.stx $(BUILD)/netrelay os $(BUILD)/disk-lan.img
 test-wasm: build-wasm-test
 	BUILD=$(BUILD) NCORES=$(NCORES) ./tools/test-wasm.sh
 

@@ -261,8 +261,14 @@ console input or Ctrl-C from an interactive terminal or the window.
   skipped), or \texttt{udp:}\textit{lport}\texttt{:}\textit{host}\texttt{:}%
   \textit{rport}: one packet per host UDP datagram, sent from \textit{lport} to
   \textit{host}:\textit{rport} and received only from there. Two simulators with mirrored ports are
-  two machines on one link. None needs privileges. \texttt{make boot} passes
-  \texttt{-N nat,fwd=8080:80,fwd=8000:8000}. \texttt{tools/netrelay} is the same NAT behind a
+  two machines on one link. Or \texttt{lan}[\texttt{:}\textit{host}[\texttt{:}\textit{port}]][\texttt{,name=}%
+  \textit{name}][\texttt{,ip=}$n$]\ldots: a member of a switch (\texttt{tools/strata-switch.c},
+  default 127.0.0.1:8766), on which any number of machines (simulators, and the play page's) share one
+  link: the switch gives each a host number $n$, which STATUS suggests (the machine is 10.0.0.$n$), and
+  answers \textit{name}\texttt{.lan}; with no switch at a loopback address the simulator starts one.
+  None needs privileges. \texttt{make boot} passes
+  \texttt{-N nat,fwd=8080:80,fwd=8000:8000}; \texttt{make lan} and \texttt{make wlan} start a switch
+  and several machines (the second in one window). \texttt{tools/netrelay} is the same NAT behind a
   WebSocket server, for the browser's play page (one IPv4 packet per binary message).
 \item[\texttt{-b n}] press Ctrl-C once, after $n$ instructions: it completes the oldest pending break
   read, or is remembered for the next one. Used by \texttt{tools/test-break.sh}.

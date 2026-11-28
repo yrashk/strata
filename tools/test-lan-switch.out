@@ -30,6 +30,8 @@ alpha asks example.com (type 1): dns 8.8.8.8 -> 10.0.0.1 id 0x4242 rcode 5 answe
 gamma asks self.lan of 1.1.1.1: dns 1.1.1.1 -> 10.0.0.3 id 0x4242 rcode 0 answers 1 A 10.0.0.3
 -- the switch itself, absent addresses
 alpha pings the switch: icmp 10.0.0.62 -> 10.0.0.1 type 0 seq 3
+alpha asks the switch who it is: b'alpha.lan 10.0.0.1\n'
+beta asks for the members: b'10.0.0.1 alpha.lan\n10.0.0.2 beta.lan (this machine)\n10.0.0.3 beta-2.lan\n'
 alpha connects to 10.0.0.40:80: tcp 10.0.0.40:80 -> 10.0.0.1:49152 seq 0 ack 1001 flags 0x14
 alpha connects to 93.184.216.34:443: tcp 93.184.216.34:443 -> 10.0.0.1:49153 seq 0 ack 8 flags 0x14
 alpha sends a datagram to 10.0.0.40: nothing

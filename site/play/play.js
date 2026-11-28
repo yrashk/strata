@@ -191,11 +191,22 @@ addEventListener("resize", refit);
 term.writeln("\x1b[36mStrata\x1b[0m emulator in WebAssembly. Pick something to run above.");
 
 // ---------------------------------------------------------------- state
-let W = null;          // the worker running the machine
-let current = null;    // its preset key
-let stopped = true;    // the machine has stopped (halted, deadlock, exit) or none is running
-let stat = null;       // the worker's latest status message
+// Several machines can run at once, all of one preset, on one LAN (lan.js).
+// Each has a record (machines[]): its worker, its console's history, its
+// screen (an off-screen canvas), its status, its LAN membership. The terminal,
+// the screen and the status line show the selected one; W, stopped and stat
+// are the selected machine's.
+let W = null;          // the selected machine's worker
+let current = null;    // the preset key
+let stopped = true;    // the selected machine has stopped (halted, deadlock, exit) or none is running
+let stat = null;       // the selected machine's latest status message
 let last = { t: 0, steps: 0 }, mips = 0, runStart = 0;
+const machines = [];   // {idx, name, n, worker, stopped, hist, histLen, off, stat, last, mips, runStart, text, textStopped, typeAtPrompt, promptTail, member}
+let sel = -1;          // the selected machine's index in machines
+const NAMES = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta"];
+const HIST_MAX = 1 << 20; // console bytes kept per machine (shown again when it is selected)
+const LAN_DISKS = { "disk.img": "disk-lan.img", "disk-ws.img": "disk-wlan.img" }; // on a LAN: net started at boot
+const selected = () => (sel >= 0 ? machines[sel] : null);
 
 // ?jit=0 starts with the JIT off, ?jit=1 on; the checkbox restarts the
 // current preset. Otherwise the JIT starts on, except on iPhones and after
@@ -347,7 +358,14 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 
 // ---------------------------------------------------------------- screen
-// Changed rows from the worker, already RGBA.
+// Changed rows from the worker, already RGBA: into the machine's own
+// canvas, and onto the screen when it is the selected one.
+function paintInto(mc, m) {
+  if (mc.off.width !== m.w || mc.off.height !== m.h) { mc.off.width = m.w; mc.off.height = m.h; }
+  mc.painted = true;
+  mc.off.getContext("2d").putImageData(new ImageData(m.data, m.w, m.rows), 0, m.y0);
+  if (mc === selected()) paint(m);
+}
 function paint(m) {
   let resized = false;
   if (canvas.width !== m.w || canvas.height !== m.h) { canvas.width = m.w; canvas.height = m.h; resized = true; }
@@ -475,10 +493,18 @@ for (const ev of ["fullscreenchange", "webkitfullscreenchange"])
 function outText(s) { term.write(s, () => term.scrollToBottom()); }
 
 function stopCurrent() {
-  if (W) W.terminate();
+  for (const mc of machines) {
+    if (mc.worker) mc.worker.terminate();
+    if (mc.member) mc.member.close();
+  }
+  machines.length = 0;
+  sel = -1;
+  StrataLan.reset();
+  lanMembers = [];
   W = null;
   stopped = true;
   StrataJIT.disarm();
+  drawMachines();
 }
 
 function setStopped(msg) {
@@ -488,12 +514,24 @@ function setStopped(msg) {
   statusEl.classList.add("stopped");
   statusEl.textContent = msg;
 }
+// A machine's status: kept, and shown when it is the selected one.
+function setStatus(mc, text, isStopped) {
+  mc.text = text;
+  mc.textStopped = !!isStopped;
+  if (isStopped) mc.stopped = true;
+  if (mc === selected()) {
+    if (isStopped) setStopped(text);
+    else { statusEl.classList.remove("stopped"); statusEl.textContent = text; }
+  }
+  drawMachines();
+}
 
 function fmtTime(us) {
   const s = us / 1e6;
   return s < 60 ? s.toFixed(2) + " s" : `${Math.floor(s / 60)} min ${(s % 60).toFixed(0)} s`;
 }
-function statusLine() {
+function statusLine(mc) {
+  const stat = mc ? mc.stat : null, mips = mc ? mc.mips : 0;
   if (!stat) return "";
   const { steps, cores, live, now, jit, rtl } = stat;
   if (rtl) // steps are clock cycles
@@ -533,52 +571,56 @@ function playAudio(m) {
   audioNext += m.data.length / m.rate;
 }
 
-let typeAtPrompt = null; // what the preset types once the shell prompts (and has not typed yet)
-let promptTail = "";     // the end of the console's output so far
 
 function onWorker(w, m) {
-  if (w !== W) return; // a worker already replaced
+  const mc = machines.find((x) => x.worker === w);
+  if (!mc) return; // a worker already replaced
+  const isSel = mc === selected();
   switch (m.t) {
   case "out":
-    term.write(m.data, () => term.scrollToBottom());
-    if (typeAtPrompt) { // a preset's command, typed at the shell's first prompt
-      promptTail = (promptTail + new TextDecoder().decode(m.data)).slice(-16);
-      if (promptTail.includes("strata$ ")) {
-        w.postMessage({ t: "input", data: new TextEncoder().encode(typeAtPrompt) });
-        typeAtPrompt = null;
+    mc.hist.push(m.data);
+    mc.histLen += m.data.length;
+    while (mc.histLen > HIST_MAX && mc.hist.length > 1) mc.histLen -= mc.hist.shift().length;
+    if (isSel) term.write(m.data, () => term.scrollToBottom());
+    if (mc.typeAtPrompt) { // a preset's command, typed at the shell's first prompt
+      mc.promptTail = (mc.promptTail + new TextDecoder().decode(m.data)).slice(-16);
+      if (mc.promptTail.includes("strata$ ")) {
+        w.postMessage({ t: "input", data: new TextEncoder().encode(mc.typeAtPrompt) });
+        mc.typeAtPrompt = null;
       }
     }
     break;
-  case "paint": paint(m); break;
-  case "audio": playAudio(m); break;
+  case "paint": paintInto(mc, m); break;
+  case "audio": if (isSel) playAudio(m); break;
+  case "pkt": if (mc.member) mc.member.send(m.data); break;
   case "started":
-    last = { t: performance.now(), steps: 0 };
-    runStart = last.t;
-    statusEl.textContent = "running";
+    mc.last = { t: performance.now(), steps: 0 };
+    mc.runStart = mc.last.t;
+    setStatus(mc, "running");
     break;
   case "status": {
     const t = performance.now();
-    stat = m;
-    canvas.style.cursor = m.ptr ? "none" : ""; // the guest draws its own
-    mips = (m.steps - last.steps) / ((t - last.t) * 1000);
-    last = { t, steps: m.steps };
-    statusEl.textContent = "running · " + statusLine();
+    mc.stat = m;
+    if (isSel) { stat = m; canvas.style.cursor = m.ptr ? "none" : ""; } // the guest draws its own
+    mc.mips = (m.steps - mc.last.steps) / ((t - mc.last.t) * 1000);
+    mc.last = { t, steps: m.steps };
+    setStatus(mc, "running · " + statusLine(mc));
     break;
   }
   case "stopped": {
     const what = m.state === 1 ? (m.faulted ? "halted (a core faulted)" : "every core halted")
                : m.state === 2 ? "deadlock: every live core is blocked" : m.state === 4 ? "timeout" : "stopped";
-    const secs = (performance.now() - runStart) / 1000;
-    stat = m;
-    mips = m.steps / secs / 1e6; // the average over the run
-    setStopped(`${what} after ${secs.toFixed(1)} s · ${statusLine()} · Reset to run again`);
+    const secs = (performance.now() - mc.runStart) / 1000;
+    mc.stat = m;
+    mc.mips = m.steps / secs / 1e6; // the average over the run
+    setStatus(mc, `${what} after ${secs.toFixed(1)} s · ${statusLine(mc)} · Reset to run again`, true);
     break;
   }
-  case "net": $("netnote").textContent = m.text; break;
-  case "http": vmAnswer(m); break;
-  case "ports": vmPorts(m.listening); break;
-  case "exit": setStopped(`exited (${m.code})`); break;
-  case "error": setStopped("error: " + m.msg); break;
+  case "net": mc.note = m.text; if (isSel) $("netnote").textContent = m.text; break;
+  case "http": if (isSel) vmAnswer(m); break;
+  case "ports": if (isSel) vmPorts(m.listening); break;
+  case "exit": setStatus(mc, `exited (${m.code})`, true); break;
+  case "error": setStatus(mc, "error: " + m.msg, true); break;
   }
 }
 
@@ -601,32 +643,165 @@ async function run(key) {
   $("geom").textContent = "no framebuffer output yet";
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const net = netChoice();
-  const netArgs = ["-N", net.mode === "peer" ? "peer" : net.mode === "relay" ? "web,nat" : "web"];
+  term.write("\x1bc"); // reset, in order with the writes still queued
+  await startMachine(key, 0);
+  if (p.screenKeys) canvas.focus(); else term.focus();
+}
+
+// One machine of the preset: its record, its LAN membership (a network
+// of several machines: lan.js), its worker. idx names it (alpha, beta, ...).
+async function startMachine(key, idx) {
+  const p = PRESETS[key], rtl = machine() === "rtl", net = netChoice();
+  const lan = !rtl && p.net && LAN_MODES.includes(net.mode);
+  const mc = { idx, name: NAMES[idx], n: 0, worker: null, stopped: false, hist: [], histLen: 0, off: document.createElement("canvas"),
+               stat: null, last: { t: 0, steps: 0 }, mips: 0, runStart: 0, text: "loading…", textStopped: false,
+               typeAtPrompt: !rtl && p.type || null, promptTail: "", member: null, note: "" };
+  machines.push(mc);
+  if (machines.length === 1 || sel < 0) select(machines.length - 1);
+  else drawMachines();
+  const files = lan ? p.files.map((f) => LAN_DISKS[f] || f) : p.files;
+  const pargs = lan ? p.args.map((a) => LAN_DISKS[a] || a) : p.args;
+  const netArgs = lan ? ["-N", "web"] : ["-N", net.mode === "relay" ? "web,nat" : "peer"];
   const args = rtl ? rtlArgs(p)
              : [jitBox.checked ? "-J" : "-j", ...(p.fitScreen ? ["-r", screenGeometry()] : []), ...netArgs,
-                ...(p.sound ? ["-a"] : []), ...p.args];
-  term.write("\x1bc"); // reset, in order with the writes still queued
-  outText(`\x1b[2m$ ${rtl ? "strata-rtl" : "strata-emu"} ${args.join(" ")}\x1b[0m\n`);
-
+                ...(p.sound ? ["-a"] : []), ...pargs];
+  const say = (s) => { mc.hist.push(enc.encode(s)); mc.histLen += s.length; if (mc === selected()) outText(s); };
+  say(`\x1b[2m$ ${rtl ? "strata-rtl" : "strata-emu"} ${args.join(" ")}\x1b[0m\n`);
   try {
-    const [wasm, ...bufs] = await Promise.all([compileWasm(rtl ? "rtl" : "emu"), ...p.files.map(fetchFile)]);
-    if (current !== key || W) return; // another preset was picked meanwhile
+    if (lan) {                                          // the hello first: the machine starts knowing its number
+      say(`\x1b[2m${lanWhere(net)}\x1b[0m\n`);
+      mc.member = await StrataLan.join(net.mode, net, { name: mc.name, want: net.mode === "page" ? idx + 1 : 0, key: idx });
+      if (!machines.includes(mc)) { mc.member.close(); return; }   // (reset meanwhile)
+      mc.n = mc.member.n;
+      mc.name = mc.member.name;
+      say(`\x1b[2mon the LAN: ${mc.name}.lan, 10.0.0.${mc.n}\x1b[0m\n`);
+      mc.member.on.packet = (pk) => { if (mc.worker) { const data = pk.slice(); mc.worker.postMessage({ t: "pkt", data }, [data.buffer]); } };
+      mc.member.on.members = (list) => { lanMembers = list; drawMembers(); };
+      mc.member.on.closed = () => say("\r\n\x1b[33mthe switch closed the connection: this machine is off the LAN\x1b[0m\r\n");
+      mc.member.on.error = (e) => say(`\r\n\x1b[33mthe switch says: ${e}\x1b[0m\r\n`);
+      mc.member.on.welcome = (me) => {                // (a new switch: the tabs' moved): the guest takes the new number
+        mc.name = me.name; mc.n = me.n; drawMachines();
+        if (mc.worker) mc.worker.postMessage({ t: "hint", n: me.n });
+      };
+      lanMembers = mc.member.members();
+      drawMembers();
+    }
+    const [wasm, ...bufs] = await Promise.all([compileWasm(rtl ? "rtl" : "emu"), ...files.map(fetchFile)]);
+    if (current !== key || !machines.includes(mc)) return; // another preset was picked meanwhile
     const w = new Worker("worker.js" + V);
-    W = w;
-    stopped = false;
-    typeAtPrompt = !rtl && p.type || null;
-    promptTail = "";
+    mc.worker = w;
+    if (mc === selected()) { W = w; stopped = false; }
     w.onmessage = (e) => onWorker(w, e.data);
-    w.onerror = (e) => { if (w === W) setStopped("error: " + (e.message || "the worker failed")); };
+    w.onerror = (e) => setStatus(mc, "error: " + (e.message || "the worker failed"), true);
     if (!rtl && jitBox.checked) StrataJIT.arm(); // until it has run a while (jit.js)
     // the module and the images are copied (structured clone), so Reset can reuse them
-    w.postMessage(Object.assign({ t: "start", machine: rtl ? "rtl" : "emu", wasm, files: p.files.map((name, i) => ({ name, data: bufs[i] })), args, net }, JIT_LIMITS));
-    if (p.screenKeys) canvas.focus(); else term.focus();
+    w.postMessage(Object.assign({ t: "start", machine: rtl ? "rtl" : "emu", wasm, files: files.map((name, i) => ({ name, data: bufs[i] })), args,
+                                  net: lan ? { mode: "lan", hint: mc.n } : { mode: net.mode, url: net.url } }, JIT_LIMITS));
   } catch (e) {
-    setStopped("error: " + (e && e.message ? e.message : e));
+    setStatus(mc, "error: " + (e && e.message ? e.message : e), true);
   }
 }
+
+// ---------------------------------------------------------------- the machines
+// The selected machine's console, screen and status are shown; keys go to it.
+function select(i) {
+  const mc = machines[i];
+  if (!mc) return;
+  sel = i;
+  W = mc.worker;
+  stopped = mc.stopped || !mc.worker;
+  stat = mc.stat;
+  term.write("\x1bc");
+  for (const c of mc.hist) term.write(c);
+  term.scrollToBottom();
+  if (mc.painted) {                                     // its screen; none (yet): the panel folded
+    if (canvas.width !== mc.off.width || canvas.height !== mc.off.height) { canvas.width = mc.off.width; canvas.height = mc.off.height; }
+    screenPanel.classList.remove("collapsed");
+    ctx.drawImage(mc.off, 0, 0);
+    fitScreen();
+  } else {
+    screenPanel.classList.add("collapsed");
+    $("geom").textContent = "no framebuffer output yet";
+  }
+  statusEl.classList.toggle("stopped", mc.textStopped);
+  statusEl.textContent = mc.text;
+  $("brk").disabled = stopped;
+  if (mc.note) $("netnote").textContent = mc.note;
+  drawMachines();
+}
+async function addMachine() {
+  const p = PRESETS[current];
+  if (!p || !p.net || machines.length >= NAMES.length) return;
+  if (!LAN_MODES.includes(netChoice().mode)) {        // one machine's network: the page's LAN instead, from the start
+    $("net").value = "page";
+    netNote();
+    await run(current);
+  }
+  const used = new Set(machines.map((m) => m.idx));
+  let idx = 0;
+  while (used.has(idx)) idx++;
+  const at = machines.length;
+  const started = startMachine(current, idx);
+  select(at);
+  await started;
+}
+function removeMachine(i) {
+  const mc = machines[i];
+  if (!mc || machines.length < 2) return;
+  if (mc.worker) mc.worker.terminate();
+  if (mc.member) mc.member.close();
+  machines.splice(i, 1);
+  select(Math.min(sel > i ? sel - 1 : sel, machines.length - 1));
+}
+function drawMachines() {
+  const p = current && PRESETS[current];
+  const box = $("machines");
+  box.hidden = !p || !p.net || machine() === "rtl";
+  const tabs = $("mtabs");
+  tabs.textContent = "";
+  machines.forEach((mc, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "mtab" + (i === sel ? " on" : "") + (mc.textStopped ? " halted" : "");
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", i === sel ? "true" : "false");
+    b.title = mc.text;
+    b.textContent = mc.n ? `${mc.name} · 10.0.0.${mc.n}` : mc.name;
+    b.addEventListener("click", () => { select(i); (PRESETS[current].screenKeys ? canvas : term).focus(); });
+    if (machines.length > 1) {
+      const x = document.createElement("span");
+      x.className = "mclose";
+      x.textContent = "×";
+      x.title = "Stop this machine";
+      x.addEventListener("click", (e) => { e.stopPropagation(); removeMachine(i); });
+      b.appendChild(x);
+    }
+    tabs.appendChild(b);
+  });
+  $("addm").disabled = !p || machines.length >= NAMES.length;
+}
+// The LAN's members (from any of this page's machines: they share it); a
+// click types a ping of that one into the selected machine.
+let lanMembers = [];
+function drawMembers() {
+  const box = $("members");
+  box.textContent = "";
+  if (!lanMembers.length) return;
+  const l = document.createElement("span");
+  l.className = "mlabel";
+  l.textContent = "On the LAN";
+  box.appendChild(l);
+  for (const m of lanMembers) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "member";
+    b.textContent = `${m.name} ${"10.0.0." + m.n}`;
+    b.title = `Type "ping -c 3 ${m.name}.lan" into the selected machine`;
+    b.addEventListener("click", () => { sendText(`ping -c 3 ${m.name}.lan\n`); term.focus(); });
+    box.appendChild(b);
+  }
+}
+$("addm").addEventListener("click", () => addMachine());
 
 // ---------------------------------------------------------------- what is running
 // One line on what it is; things to type, as buttons that type them; the
@@ -661,26 +836,77 @@ jitBox.addEventListener("change", () => {
 });
 machineSel.addEventListener("change", () => { jitBox.disabled = machine() === "rtl"; if (current) run(current); });
 
-// ---------------------------------------------------------------- the network (net.js)
-// peer: the built-in test peer, and DNS answered over HTTPS by Cloudflare or
-// Google; tab: one link with this page's other tabs (BroadcastChannel); relay:
-// a WebSocket to a tools/netrelay the user runs (the real network, through it).
+// ---------------------------------------------------------------- the network (net.js, lan.js)
+// One machine's: peer, the built-in test peer, and DNS answered over HTTPS by
+// Cloudflare or Google; relay, a WebSocket to a tools/netrelay the user runs
+// (the real network, through it). A LAN (lan.js): page, this page's
+// machines; tab, this page's machines in all of this browser's tabs; switch,
+// a WebSocket to a switch the user names (tools/strata-switch.c), with a room.
+const LAN_MODES = ["page", "tab", "switch"];
+const SWITCH_DEFAULT = "ws://127.0.0.1:8766/";
 function netChoice() {
   const mode = $("net").value;
-  return mode === "relay" ? { mode, url: $("relay").value.trim() } : { mode };
+  if (mode === "relay") return { mode, url: $("relay").value.trim() };
+  if (mode === "switch") return { mode, url: $("swurl").value.trim() || SWITCH_DEFAULT, room: $("swroom").value.trim(), token: $("swtoken").value };
+  return { mode };
+}
+function lanWhere(c) {
+  return c.mode === "page" ? "network: this page's machines" :
+         c.mode === "tab" ? "network: this page's machines in all your tabs" :
+         `network: the switch at ${c.url}${c.room ? ", room " + c.room : ""}`;
 }
 function netNote() {
   const c = netChoice();
   $("relay-wrap").hidden = c.mode !== "relay";
+  $("switch-wrap").hidden = c.mode !== "switch";
   $("netnote").textContent =
-    c.mode === "peer" ? "Network: a test peer at 10.0.0.2 (peer.test); other names through DNS over HTTPS." :
-    c.mode === "tab" ? "Network: linked to this page in your other tabs (10.0.0.1 and 10.0.0.2)." :
+    c.mode === "peer" ? "Network: a test peer at 10.0.0.2 (peer.test); other names through DNS over HTTPS. Add a machine for a LAN." :
+    c.mode === "page" ? "Network: this page's machines, 10.0.0.1, 10.0.0.2, … (alpha.lan, beta.lan, …); other names through DNS over HTTPS." :
+    c.mode === "tab" ? "Network: this page's machines in every tab of this page in this browser, one LAN (NAME.lan)." :
+    c.mode === "switch" ? `Network: the switch at ${c.url}${c.room ? " (room " + c.room + ")" : ""}: every packet of these machines goes through it. ` +
+      "On this computer: tools/strata-switch (make lan, make wlan start one), with your desktop machines on the same LAN." :
     c.url ? `Network: through your relay at ${c.url} (NAT 10.0.2.15, DNS 10.0.2.3).` :
     "Network: the WebSocket URL of a relay you run (tools/netrelay), then Enter.";
 }
-$("net").addEventListener("change", () => { netNote(); if (current && $("net").value !== "relay") run(current); });
+$("net").addEventListener("change", () => {
+  netNote();
+  if (current && $("net").value !== "relay" && $("net").value !== "switch") run(current);
+});
 $("relay").addEventListener("keydown", (e) => { if (e.key === "Enter" && current) { netNote(); run(current); } });
+for (const id of ["swurl", "swroom", "swtoken"])
+  $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { netNote(); run(current || "os"); } });
+$("swconnect").addEventListener("click", () => { netNote(); run(current || "os"); });
+// An invitation: this page, set to the same switch and room, running the same preset.
+$("invite").addEventListener("click", async () => {
+  const c = netChoice(), u = new URL(location.href);
+  u.search = "";
+  u.searchParams.set("lan", c.url);
+  if (c.room) u.searchParams.set("room", c.room);
+  if (current) u.searchParams.set("run", current);
+  let done = false;
+  try { await navigator.clipboard.writeText(u.href); done = true; } catch (e) { /* no clipboard */ }
+  $("netnote").textContent = (done ? "Copied: " : "The link: ") + u.href +
+    (/^wss?:\/\/(127\.|localhost)/.test(c.url) ? " (it names a switch on this computer: others need one they can reach)" : "");
+});
 netNote();
+// ?lan=URL[&room=R][&run=PRESET]: an invitation. The page connects only once
+// the user says so (the URL came from a link, not from them).
+const invited = params.get("lan");
+if (invited && /^wss?:\/\//.test(invited)) {
+  $("net").value = "switch";
+  $("swurl").value = invited;
+  $("swroom").value = params.get("room") || "";
+  netNote();
+  const n = $("netnote");
+  n.hidden = false;
+  n.textContent = `This link puts this page's machine on the network of the switch at ${invited}` +
+    (params.get("room") ? ` (room ${params.get("room")})` : "") + ": every packet it sends goes there. ";
+  const b = document.createElement("button");
+  b.className = "small";
+  b.textContent = "Connect";
+  b.addEventListener("click", () => { b.remove(); run(PRESETS[params.get("run")] && PRESETS[params.get("run")].net ? params.get("run") : "os"); });
+  n.appendChild(b);
+}
 
 // ---------------------------------------------------------------- the guest's web server
 // sw.js (scope vm/) turns a fetch of vm/PORT/PATH into a raw HTTP request and
@@ -930,7 +1156,7 @@ $("demos").addEventListener("change", (e) => {
 // ?run=os|ws|gfx|forth|hello|mandel starts one at once; with run=forth,
 // &demo=NAME then pastes demos/NAME.fs (the source browser links these)
 const want = params.get("run"), demo = params.get("demo");
-if (want && PRESETS[want])
+if (want && PRESETS[want] && !invited)
   run(want).then(() => { if (want === "forth" && demo && /^[\w-]+$/.test(demo)) pasteDemo(demo); });
 
 // ---------------------------------------------------------------- touch keys

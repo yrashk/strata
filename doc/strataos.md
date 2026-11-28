@@ -169,8 +169,8 @@ console, with one waiting read:
 - **STATUS** (0x4210, read, latched at byte 0): u16 length of the next
   queued packet (0: none), u8 packets queued, u8 flags: bit 0 = link up,
   bit 1 = the far end is a user-mode NAT (the guest should be 10.0.2.15),
-  bits 2..7 = a host number the link suggests (n: 10.0.0.n; 0 = none: the
-  browser's tab link sets it), u32 packets dropped (queue full, or too long
+  bits 2..7 = a host number the link suggests (n: 10.0.0.n; 0 = none: a
+  switch's LAN sets it, below), u32 packets dropped (queue full, or too long
   to send).
 - **CANCEL** (0x4218, write, any value): completes every RX read waiting at
   that moment, on every core, with zeros, and takes no packet (the release
@@ -192,7 +192,15 @@ console, with one waiting read:
   user-mode NAT, below), or `udp:LPORT:HOST:RPORT` (a cable to another
   simulator: one packet per host UDP datagram, sent from LPORT to
   HOST:RPORT, received only from that peer; two instances with mirrored
-  ports are two machines on one link). None needs privileges. On FPGA
+  ports are two machines on one link), or
+  `lan[:HOST[:PORT]][,name=N][,ip=N][,room=R][,token=T][,nostart]` (a
+  member of a switch, `tools/strata-switch.c`, default 127.0.0.1:8766: any
+  number of machines, simulators and browser pages, on one link; the switch
+  gives each a host number n, which STATUS suggests, so the machine is
+  10.0.0.n, and answers `NAME.lan` names; with no switch at a loopback
+  address the simulator starts one. The switch's header has its protocol and
+  rules; `doc/lan-proposal.md` the design; `make lan` and `make wlan` start
+  several machines). None needs privileges. On FPGA
   there is no PHY yet: TX is dropped, RX waits for a CANCEL, STATUS reads
   0. The browser's modes are in 2.10.
 - **The user-mode NAT** (`-N nat`, `common/netnat.h`, written from scratch:
@@ -1895,7 +1903,11 @@ TCP/IP is a server, `os/servers/net.s`, like `fs`, `tty` and `pipe`:
 
 - **Starting it.** `net [ADDRESS]` (e.g. `net 10.0.0.1 &`) runs it; without
   an address it takes 10.0.2.15 on a NAT link, 10.0.0.n when the link
-  suggests a host number n, else 10.0.0.1 (STATUS). `proc`
+  suggests a host number n, else 10.0.0.1 (STATUS), and then follows the
+  link's number (not on a NAT link, and not once an address is set by
+  `ifconfig ADDRESS`): when the link suggests another n (a switch gave the
+  machine another number), it takes 10.0.0.n and says so. It looks at most
+  once a second, and only when it wakes for a packet or a request. `proc`
   creates a program named exactly `net` as the server of the lowest empty
   core, **alone on it** (it keeps the RX read in flight, like `tty`'s break
   read; flag "alone on its core" of CREATE). It registers "net", gets the
@@ -1993,19 +2005,32 @@ closes; `-H`: without the half-close, for web servers that drop
 half-closed connections; a refused connection is tried again for 10 s),
 `nc -l PORT` (receive one connection), `nc -u HOST PORT` / `nc -u -l
 PORT` (UDP), `tcpecho [PORT [COUNT]]` (a TCP echo server, port 7),
-`ifconfig [ADDRESS | dns A [B]]` (also shows the resolvers),
-`netstat` and `httpd` (2.11).
+`ifconfig [ADDRESS | dns A [B]]` (also shows the resolvers, and on a
+switch's LAN the machine's name: `lan  NAME.lan 10.0.0.N`), `lan [self]`
+(the LAN's members, `10.0.0.N NAME.lan`, this machine's marked; `self`:
+this machine's own; the switch, 10.0.0.62, answers both on UDP port 8766;
+exit 1 when no switch answers within a second), `netstat` and `httpd`
+(2.11).
 
-**In the browser** (`site/play/net.js`, `web/web.c`; the page's Network
-menu): *test peer* (`-N peer`: the built-in peer and its names; every other
-DNS query is answered by the page over HTTPS from Cloudflare's JSON API,
-else Google's, as a real DNS answer); *link to my other tabs* (`-N web`:
-the tabs of the page on one machine share a BroadcastChannel; they agree on
-host numbers, 10.0.0.1, 10.0.0.2, ..., through STATUS's hint); *relay*
-(`-N web,nat`: each packet is a binary WebSocket message to a URL the user
-types, nothing by default; `tools/netrelay` is that relay: the same NAT
-behind a small WebSocket server on 127.0.0.1:8765, `-f HOSTPORT:GUESTPORT`
-for inbound).
+**In the browser** (`site/play/net.js`, `lan.js`, `switch.js`,
+`web/web.c`; the page's Network menu): *test peer* (`-N peer`: the built-in
+peer and its names; every other DNS query is answered by the page over HTTPS
+from Cloudflare's JSON API, else Google's, as a real DNS answer); a LAN,
+where *+ Add a machine* starts more machines of the preset (each its own
+worker, its own tab over the screen) and each joins a switch as the desktop's
+`-N lan` does (`-N web`; the page says the hello and passes the packets):
+*this page's machines* (a switch in the page, `switch.js`, the C switch's
+rules; other names over HTTPS), *this page in all my tabs* (one such switch
+for every tab of the page in this browser: the tab holding a Web Lock runs
+it, the others reach it over a BroadcastChannel; when it closes another takes
+over and every machine joins again), *a switch* (a WebSocket to a URL and
+room the user gives, by default `ws://127.0.0.1:8766/`: the desktop's
+`strata-switch`, so the page's machines and the desktop's are one LAN;
+*Invite…* copies a link that opens the page on the same switch, which asks
+before it connects); *relay* (`-N web,nat`: each packet is a binary
+WebSocket message to a URL the user types, nothing by default;
+`tools/netrelay` is that relay: the same NAT behind a small WebSocket server
+on 127.0.0.1:8765, `-f HOSTPORT:GUESTPORT` for inbound).
 
 **In Forth** (`lang/forth/README.md`, "Networking"): `net.fs` and `udp.fs`
 give Strata Forth the same calls as words (`tcp-listen`, `tcp-accept`,

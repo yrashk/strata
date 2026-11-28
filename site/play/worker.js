@@ -9,7 +9,8 @@
 //
 //   page -> worker
 //     {t:"start", machine: "emu" | "rtl", wasm: WebAssembly.Module, files: [{name, data}], args: [...],
-//      net: {mode: "peer" | "tab" | "relay", url},   (net.js: the network's far end)
+//      net: {mode: "peer" | "relay" | "lan", url, hint},   (net.js: the network's far end;
+//           "lan": the page is a member of a switch for this machine, hint its host number)
 //      jitBudget?, jitHot?}            (the JIT's limits: see JIT_LIMITS in play.js)
 //     {t:"input", data: Uint8Array}     console bytes (terminal, canvas keys, pasted demos)
 //     {t:"break"}                       Ctrl-C
@@ -17,6 +18,8 @@
 //     {t:"http", id, port, request: Uint8Array}   one HTTP exchange with the guest's server
 //                                       (sw.js: the guest's web server in the page)
 //     {t:"ports", ports: [80, 8000]}    which of these the guest listens on
+//     {t:"pkt", data: Uint8Array}       ("lan") a packet for the guest, from the switch
+//     {t:"hint", n}                     ("lan") joined the switch again: its host number now
 //   worker -> page
 //     {t:"started"} | {t:"exit", code} | {t:"error", msg}
 //     {t:"out", data: Uint8Array}       console output (stderr lines wrapped in amber), transferred
@@ -28,6 +31,7 @@
 //     {t:"net", text}                   a note about the network (this tab's address, the relay)
 //     {t:"http", id, response: Uint8Array} | {t:"http", id, error: 503 | 504}
 //     {t:"ports", listening: {port: 1 | 0 | -1}}
+//     {t:"pkt", data: Uint8Array}       ("lan") a packet the guest sent, for the switch, transferred
 // Reset and picking another preset terminate the worker and start a new one.
 //
 // The loop: web_run(SLICE) runs machine rounds for a few milliseconds and
@@ -46,7 +50,7 @@ const HOST_INQ = 4096;   // common/display.h: the guest's console input queue
 
 const AUDIO_MAX = 8192;  // samples taken from the sound device at a time
 
-let M = null, inBuf = 0, audBuf = 0, running = false;
+let M = null, inBuf = 0, audBuf = 0, pktBuf = 0, running = false;
 let out = [];            // console output bytes not yet posted
 let errLine = [];        // stderr, posted a line at a time in amber
 let inPending = [];      // input bytes waiting for room in the guest's queue
@@ -221,7 +225,11 @@ async function start(msg) {
   const net = msg.net || { mode: "peer" };
   const note = (text) => postMessage({ t: "net", text });
   if (rtl) { /* the RTL's network interface has no cable in the browser */ }
-  else if (net.mode === "peer") StrataNet.peer(M, hop, self.fetch.bind(self));
+  else if (net.mode === "lan") {                        // the page passes the packets to and from the switch
+    M._web_net_hint(net.hint | 0);
+    pktBuf = M._malloc(1500);
+    M.webNetTx = (ptr, n) => { const data = M.HEAPU8.slice(ptr, ptr + n); postMessage({ t: "pkt", data }, [data.buffer]); };
+  } else if (net.mode === "peer") StrataNet.peer(M, hop, self.fetch.bind(self));
   else StrataNet.link(M, hop, note, net);
   running = true;
   lastStatus = performance.now();
@@ -250,6 +258,13 @@ onmessage = (e) => {
     const listening = {};
     for (const p of msg.ports) listening[p] = M._web_port_listening(p);
     postMessage({ t: "ports", listening });
+    hop();
+  } else if (msg.t === "hint") {                         // ("lan") joined again: the host number the switch gave
+    if (running) M._web_net_hint(msg.n | 0);
+  } else if (msg.t === "pkt") {
+    if (!running || !pktBuf || !msg.data.length || msg.data.length > 1500) return;
+    M.HEAPU8.set(msg.data, pktBuf);
+    M._web_net_rx(pktBuf, msg.data.length);
     hop();
   } else if (msg.t === "ptr") {
     if (!running) return;

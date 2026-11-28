@@ -92,8 +92,8 @@ The web debugger (`site/debug/`) uses the debug engine of `emu/emu.c`
 ## Networking
 
 The page's Network menu sets the network interface's far end
-(`common/net.h` under `__EMSCRIPTEN__`, `site/play/net.js`, shared by the
-worker and the node tests):
+(`common/net.h` under `__EMSCRIPTEN__`, `site/play/net.js`, `lan.js`,
+`switch.js`; net.js is shared by the worker, the page and the node tests):
 
 - **test peer + DNS over HTTPS** (`-N peer`, the default): the built-in
   peer answers pings and its `*.test` names; every other DNS query the
@@ -102,12 +102,30 @@ worker and the node tests):
   `https://dns.google/resolve`) and builds a real DNS answer (A and CNAME
   records) for `web_net_dns`. So `host example.com` works in the page;
   pings and TCP go to the peer.
-- **link to my other tabs** (`-N web`): every packet the guest sends goes
-  to `Module.webNetTx`, which posts it on a `BroadcastChannel`; the page's
-  other tabs that chose the same receive it (`web_net_rx`). The tabs agree
-  on host numbers first (a hello and a 300 ms wait: the lowest number
-  nobody has) and pass it to the guest (`web_net_hint`, STATUS bits
-  31..26), so the machines are 10.0.0.1, 10.0.0.2, ...
+- **a LAN** (`-N web`; `doc/lan-proposal.md`): **+ Add a machine** starts
+  more machines of the preset, each in a worker of its own, shown as tabs
+  over the screen (play.js keeps each one's console, screen and status). Each
+  joins a switch the way the desktop's `-N lan` does: the page says the hello
+  (`StrataNet.join`), passes the host number to the worker
+  (`web_net_hint`, before the machine runs), and carries its packets
+  (`{t:"pkt"}` both ways). The switch is one of:
+  - *this page's machines*: `switch.js` in the page, the same rules as
+    `tools/strata-switch.c` (test `lan-switch-js` runs the C switch's test
+    script against it); names that are not the LAN's are asked of DNS over
+    HTTPS;
+  - *this page in all my tabs*: one `switch.js` for every tab of the page in
+    this browser: the tab holding the Web Lock `strata-lan-switch` runs it,
+    the others reach it over `BroadcastChannel("strata-lan")`; when that tab
+    closes another takes the lock and every machine joins again, asking for
+    its number;
+  - *a switch*: a WebSocket to a URL and room the user gives (default
+    `ws://127.0.0.1:8766/`: the desktop's `strata-switch`, so the page's
+    machines and the desktop's are one LAN). **Invite…** copies a link
+    (`?lan=URL&room=R&run=PRESET`) that opens the page set to the same
+    switch; such a page asks before it connects.
+
+  On a LAN the presets boot `disk-lan.img` / `disk-wlan.img` (the network
+  server started at boot), so every machine answers at once.
 - **relay** (`-N web,nat`): a WebSocket to the URL the user types (none by
   default; the page says that every packet goes through it), one binary
   message per IPv4 packet both ways. `tools/netrelay` (built by `make`) is
@@ -116,8 +134,11 @@ worker and the node tests):
   HOSTPORT:GUESTPORT`), so the browser's machine is 10.0.2.15 on the real
   network, DNS at 10.0.2.3.
 
-`make test-wasm` checks the first with a stubbed fetch and the third
-against a local `netrelay`; the tab link was checked by hand in a browser.
+`make test-wasm` checks the first with a stubbed fetch, the relay against a
+local `netrelay`, and the LAN with a native emulator and two WebAssembly
+machines on `tools/switch-node.mjs` (the JavaScript switch served on UDP and
+WebSocket); the page's own modes (several machines, tabs, the desktop's
+switch, an invitation) were checked by hand in a browser.
 
 ## The guest's web server in the page
 

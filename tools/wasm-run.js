@@ -20,8 +20,10 @@
 // HTTPS services, or, with STRATA_DOH_STUB='{"Status":0,"Answer":[...]}', to
 // a fetch that answers every query with that JSON (the tests). With
 // -N web,nat and STRATA_RELAY=ws://... the guest's packets go to that relay
-// (tools/netrelay), with -N web and STRATA_TAB=1 to a BroadcastChannel (the
-// page's "relay" and "tab" modes). STRATA_HTTP=PORT:PATH: once the guest
+// (tools/netrelay: the page's "relay" mode); with -N web and
+// STRATA_LAN=ws://HOST:PORT/ the machine joins that switch's LAN
+// (tools/strata-switch.c or tools/switch-node.mjs: the page's "a switch"
+// mode) as STRATA_LAN_NAME (STRATA_LAN_IP: the number it asks for). STRATA_HTTP=PORT:PATH: once the guest
 // listens on PORT (web_port_listening), one GET of PATH through the page's
 // own connection calls (web_http_*, as sw.js uses them); the response goes
 // to the file STRATA_HTTP_OUT.
@@ -78,9 +80,13 @@ function write(fd, bytes) { if (bytes.length) fs.writeSync(fd, Buffer.from(bytes
   const net = require(path.join(__dirname, "../site/play/net.js"));
   const peer = args.includes("-N") && /^peer/.test(nmode);
   const web = args.includes("-N") && /^web/.test(nmode);
-  let link = null;
-  if (web) link = net.link(M, () => {}, (t) => fs.writeSync(2, t + "\n"),
-                           process.env.STRATA_RELAY ? { mode: "relay", url: process.env.STRATA_RELAY } : { mode: "tab" });
+  let link = null, member = null;
+  if (web && process.env.STRATA_LAN) {
+    member = await net.join(await net.wsTransport(process.env.STRATA_LAN),
+                            { name: process.env.STRATA_LAN_NAME || "", want: +(process.env.STRATA_LAN_IP || 0) });
+    net.attach(M, () => {}, member);
+    fs.writeSync(2, `lan: ${member.name}, 10.0.0.${member.n}, on the switch at ${process.env.STRATA_LAN}\n`);
+  } else if (web) link = net.link(M, () => {}, (t) => fs.writeSync(2, t + "\n"), { mode: "relay", url: process.env.STRATA_RELAY });
   const httpWant = process.env.STRATA_HTTP;
   let httpStep = null;
   if (httpWant) {
@@ -105,13 +111,14 @@ function write(fd, bytes) { if (bytes.length) fs.writeSync(fd, Buffer.from(bytes
       }
     };
   }
-  if (peer || web || httpStep) {
+  if (peer || web || httpStep) {   // (also with a LAN: its packets come in promises too)
     const stub = process.env.STRATA_DOH_STUB;
     const fetchFn = stub ? async () => ({ ok: true, json: async () => JSON.parse(stub) }) : globalThis.fetch;
     if (peer) net.peer(M, () => {}, fetchFn);
     // the answers come in promises: let them run between slices
     while (M._web_run(50) >= 0) { flush(); if (httpStep) httpStep(); await new Promise((r) => setImmediate(r)); }
     if (link) link.stop();
+    if (member) member.close();
   } else while (M._web_run(1000) >= 0) flush(); // (an interactive wait cannot end here: there is no input)
   M._web_finish();
   flush();

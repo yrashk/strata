@@ -498,6 +498,22 @@ machine keeps its disk (`build/wlan/NAME.img`, `build/lan/NAME.img`) between
 runs while the disk it was copied from is unchanged (`NAME.img.src` records
 it); when that disk has been rebuilt it gets a fresh copy (`KEEP=1` keeps the
 old one, `FRESH=1` always copies).
+
+The play page (step 4): `+ Add a machine` runs more machines of a preset, a
+worker and a tab each, on a LAN: *this page's machines* (`site/play/switch.js`
+in the page), *this page in all my tabs* (`site/play/lan.js`: Web Locks
+choose the tab that runs the switch, BroadcastChannel carries the rest) or
+*a switch* (a WebSocket; `ws://127.0.0.1:8766/` is the desktop's, so page
+and desktop machines share a LAN), with Invite links. `switch.js` follows the
+C switch's rules: `lan-switch-js` runs the same script against it
+(`tools/switch-node.mjs` serves it). `test-wasm`'s `web-lan`: a native
+emulator and two WebAssembly machines on it. The guest (step 6): `lan`
+(`os/progs/lan.s`), a LAN line in `ifconfig`, and `net` following the host
+number the link suggests (`link_check` in `os/servers/net.s`). Step 5
+(across the Internet) is postponed. The game demo tests (`sushi`, `kira`,
+`plat`) give each demo twice its listed seconds, at least 15: with the
+machine busy (several checkouts testing, the multi-machine tests running
+several emulators in one slot) they were cut off before their end.
 Tiles in a grid or a window each; zoom Fit or 10..400% (a slider, MOD+=/-,
 MOD+0); focus by click or MOD+1..9; MOD+Enter maximises one; MOD is Cmd, or
 Ctrl+Shift. Its labels use the OS's body font (`gen_font.py --c`). Disks,

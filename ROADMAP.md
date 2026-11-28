@@ -45,7 +45,10 @@ exists today, what is known to be missing or rough, and what is planned.
   slice and the cost of every context switch on display; a shell with
   editing, history, completion, job control and a current tag path;
   utilities; a file system of tags instead of directories; TCP/IP with DNS,
-  `ping`, `nc` and an HTTP server; a window server with a terminal and
+  `ping`, `nc` and an HTTP server; networks of many machines (a switch that
+  simulators and browser pages join, each machine 10.0.0.n and `NAME.lan`,
+  with a NAT shared by all; `make lan`, and `make wlan` for several
+  machines in one window); a window server with a terminal and
   demonstration clients; a text editor (`vi`); and guests, other operating
   systems given whole cores beside StrataOS, StrataOS itself among them.
 - Strata Forth: native code generation, with capabilities, transfers and
@@ -63,7 +66,10 @@ exists today, what is known to be missing or rough, and what is planned.
 
 **On the web**
 - The emulator compiled to WebAssembly, with a JIT, a terminal, a canvas for
-  the framebuffer and networking (the guest's web server shown in the page).
+  the framebuffer and networking (the guest's web server shown in the page);
+  several machines on one page on a LAN of their own, of every tab of the
+  page, or of a switch on the desktop, so browser and desktop machines share
+  one network.
 - The RTL simulator in the browser too: the play page's "Machine: RTL
   simulator" runs the same programs on the Verilated SystemVerilog, compiled
   to WebAssembly (8 cores, a few hundred thousand clock cycles a second).
@@ -167,6 +173,14 @@ exists today, what is known to be missing or rough, and what is planned.
   Local Store (it is alone on its core).
 
 ## Next
+
+**Machines across the Internet.** Switches linked to each other (a
+desktop's LAN, a local page and a remote room as one network), a helper for
+TLS (`wss://`) from the desktop, and perhaps hosted rooms, so two browsers
+anywhere share a LAN (`doc/lan-proposal.md`, step 5, and its open
+decisions). Further: StrataOS's messages between machines, a server on one
+machine called from another, toward a shared pool of cores (a proposal,
+`doc/swarm-proposal.md`, on its own branch).
 
 **User-mode Local Store protection.** A window per Local Store that only
 supervisor mode sets, checked on every user-mode load, store, fetch and

@@ -10,7 +10,8 @@
 #           through tcpecho and a datagram to alpha; alpha sends a file to
 #           gamma. The switch's own answers: switch.lan, a ping to it,
 #           self.lan, a name nobody has, a connection to an address nobody
-#           has (refused at once). Then gamma comes back, asking for no
+#           has (refused at once); `lan` (the members) on beta, `ifconfig`
+#           (its LAN line) and `lan self` on gamma. Then gamma comes back, asking for no
 #           number, and is 10.0.0.3 again (its name keeps its number). delta,
 #           stopped with SIGTERM, says bye (the switch logs it as left).
 #  lan-rtl  (-r) an emulator and the RTL simulator: the RTL machine pings
@@ -167,6 +168,7 @@ cat >"$tmp/beta.txt" <<'EOF'
 net &
 sleep 2
 ping -c 3 alpha.lan
+lan
 echo hello from beta | nc alpha.lan 7
 cat /doc/motd | nc alpha.lan 5001
 ping -c 1 gamma
@@ -183,6 +185,8 @@ nc -l 5009
 sleep 1
 echo hello over udp | nc -u alpha.lan 5003
 nc -l 5002
+ifconfig
+lan self
 EOF
 emu alpha ",ip=1" 300 &
 pa=$!
@@ -227,6 +231,10 @@ check "$tmp/gamma1.out" '^go$' "alpha's go to gamma"
 check "$tmp/alpha.out" '^from 10.0.0.3:[0-9]*: hello over udp' "gamma's datagram"
 check "$tmp/gamma1.out" "$(head -1 "$here/os/files/about")" "the file from alpha over TCP"
 check "$tmp/beta.out" '^switch.lan has address 10.0.0.62' "switch.lan"
+check "$tmp/beta.out" '^10.0.0.1 alpha.lan$' "lan: alpha among the members"
+check "$tmp/beta.out" '^10.0.0.2 beta.lan (this machine)$' "lan: beta, marked as this machine"
+check "$tmp/gamma1.out" '^      lan  gamma.lan 10.0.0.3$' "ifconfig: gamma's LAN line"
+check "$tmp/gamma1.out" '^gamma.lan 10.0.0.3$' "lan self"
 check "$tmp/beta.out" '^64 bytes from 10.0.0.62: seq=1 ' "a ping to the switch"
 check "$tmp/beta.out" 'nobody.lan' "a name nobody has"
 check "$tmp/beta.out" '^nc: failed: -1' "a connection to an address nobody has: refused"

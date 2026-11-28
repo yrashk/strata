@@ -65,6 +65,31 @@ button:disabled { opacity: 0.4; cursor: default; }
 .keys li { display: flex; gap: 10px; align-items: baseline; font-size: 14px; color: var(--text); opacity: 0.88; }
 .keys kbd { flex: none; min-width: 7.5em; font: 12.5px var(--mono); color: var(--amber); }
 .netnote { font-size: 13.5px; margin-top: 10px; }
+.netnote .small { margin-left: 8px; padding: 4px 12px; }
+#switch-wrap input {
+  font: 13px var(--mono); color: var(--text); background: var(--bg2); border: 1px solid var(--edge); padding: 6px 8px; border-radius: 0;
+}
+#switch-wrap .small { padding: 5px 12px; font-size: 13px; }
+/* this page's machines (play.js drawMachines): a tab each, + Add, the LAN's members */
+.machines { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.machines[hidden] { display: none; }
+.mtabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.mtab {
+  font: 13px var(--mono); color: var(--text); background: transparent; padding: 6px 12px; cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--edge); display: flex; gap: 8px; align-items: center;
+}
+.mtab:hover { color: var(--cyan); box-shadow: inset 0 0 0 1px var(--cyan); }
+.mtab.on { color: var(--bg); background: var(--cyan); box-shadow: none; }
+.mtab.halted:not(.on) { color: var(--amber); }
+.mtab .mclose { opacity: 0.6; padding: 0 2px; }
+.mtab .mclose:hover { opacity: 1; }
+.members { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.members .mlabel { font: 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin-right: 2px; }
+.member {
+  font: 12.5px var(--mono); color: var(--cyan); background: rgba(77, 225, 255, 0.06);
+  border: 1px solid rgba(77, 225, 255, 0.28); padding: 3px 8px; cursor: pointer;
+}
+.member:hover { background: rgba(77, 225, 255, 0.14); border-color: var(--cyan); }
 .jitnote { color: var(--amber); }
 
 .panel {

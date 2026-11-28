@@ -84,11 +84,20 @@
       <label class="demos" title="What is on the other end of the machine's network interface">Network
         <select id="net">
           <option value="peer">test peer + DNS over HTTPS</option>
-          <option value="tab">link to my other tabs</option>
-          <option value="relay">relay (WebSocket)…</option>
+          <option value="page">LAN: this page's machines</option>
+          <option value="tab">LAN: this page in all my tabs</option>
+          <option value="switch">LAN: a switch (WebSocket)…</option>
+          <option value="relay">relay to the real network…</option>
         </select>
       </label>
       <label id="relay-wrap" class="demos" hidden>URL <input id="relay" type="text" size="22" placeholder="ws://localhost:8765" spellcheck="false"></label>
+      <span id="switch-wrap" class="demos" hidden>
+        <input id="swurl" type="text" size="22" placeholder="ws://127.0.0.1:8766/" value="ws://127.0.0.1:8766/" spellcheck="false" aria-label="The switch's WebSocket URL" title="tools/strata-switch on this computer (make lan, make wlan start one), or one elsewhere">
+        <input id="swroom" type="text" size="8" placeholder="room" spellcheck="false" aria-label="Room (optional)" title="A room: only the machines of the same room see each other (optional)">
+        <input id="swtoken" type="password" size="6" placeholder="token" aria-label="Token (if the switch wants one)" title="The token, if the switch was started with -t">
+        <button id="swconnect" class="small" type="button">Connect</button>
+        <button id="invite" class="small" type="button" title="Copy a link that opens this page on the same switch and room">Invite…</button>
+      </span>
       <label id="demos-wrap" class="demos" hidden>Forth demo
         <select id="demos"><option value="">paste a demo…</option></select>
       </label>
@@ -98,6 +107,12 @@
   <p id="jitnote" class="about jitnote" hidden></p>
   <div id="about" class="about"></div>
   <p id="netnote" class="about netnote" hidden></p>
+
+  <div id="machines" class="machines" hidden>
+    <div id="mtabs" class="mtabs" role="tablist" aria-label="This page's machines"></div>
+    <button id="addm" class="small" type="button" title="Another machine of this preset, on the same LAN">+ Add a machine</button>
+    <div id="members" class="members" aria-label="The LAN's members"></div>
+  </div>
 
   <section id="screen-panel" class="panel screen collapsed" aria-label="Framebuffer">
     <div class="tag"><span>▸ SCREEN</span><em id="geom">no framebuffer output yet</em>
@@ -162,9 +177,17 @@
       <li>The disk is a copy in memory: whatever StrataOS writes is gone after Reset.</li>
       <li>Network (StrataOS: <code>ping</code>, <code>host</code>, <code>nc</code>): the built-in test
         peer answers pings and <code>*.test</code> names, and other names are looked up over HTTPS
-        (Cloudflare's or Google's public DNS); or link two tabs of this page; or give a relay URL:
+        (Cloudflare's or Google's public DNS); or give a relay URL:
         <code>tools/netrelay</code> on your machine puts this machine on the real network through
         its user-mode NAT. The page connects only to the relay you type.</li>
+      <li>Several machines: <b>+ Add a machine</b> starts another (beta, gamma, …) on a LAN with the
+        first: 10.0.0.1, 10.0.0.2, …, each also <code>NAME.lan</code> (try <code>ping beta.lan</code>).
+        The tabs above the screen switch between them; the LAN's members are listed beside them (a
+        click pings one). The LAN is this page's own, or every tab of this page in this browser, or
+        a switch you name: <code>tools/strata-switch</code> on your computer
+        (<code>ws://127.0.0.1:8766/</code>: <code>make lan</code> and <code>make wlan</code> start
+        one), which puts these machines on one LAN with your desktop's; <b>Invite…</b> copies a link
+        to the same switch and room.</li>
       <li>The guest's web server: run <code>httpd &amp;</code> in StrataOS and a panel shows its
         site, served by the machine in this page (a Service Worker turns requests for
         <code>vm/80/…</code> or <code>vm/8000/…</code> into connections to the guest; nothing leaves
@@ -207,6 +230,9 @@
 <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
 <script src="strata-emu.js?v=__BUILD__"></script>
 <script src="jit.js?v=__BUILD__"></script>
+<script src="net.js?v=__BUILD__"></script>
+<script src="switch.js?v=__BUILD__"></script>
+<script src="lan.js?v=__BUILD__"></script>
 <script src="play.js?v=__BUILD__"></script>
 </body>
 </html>

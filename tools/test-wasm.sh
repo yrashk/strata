@@ -132,6 +132,44 @@ else
   printf '%-14s SKIP (needs build/netrelay, python3, node with WebSocket)\n' web-relay
 fi
 
+# the play page's LAN: the JavaScript switch (site/play/switch.js, served by
+# tools/switch-node.mjs), a native emulator on it over UDP (-N lan) and two
+# WebAssembly machines over WebSocket (net.js's join, as the page's "a switch"
+# mode does): each pings the others by name
+if [ -f "$b/disk-lan.img" ] && node -e 'process.exit(typeof WebSocket === "function" ? 0 : 1)' 2>/dev/null; then
+  lp=$((61000 + $$ % 1000))
+  node "$here/tools/switch-node.mjs" -p "$lp" 2>"$tmp/lan-switch.err" &
+  pidL=$!
+  sleep 0.5
+  for m in alpha beta gamma; do cp "$b/disk-lan.img" "$tmp/$m.img"; done
+  printf 'sleep 8\nping -c 2 beta.lan\nsleep 4\n' >"$tmp/alpha.in"
+  printf 'sleep 5\nping -c 2 alpha.lan\nping -c 2 gamma.lan\nsleep 4\n' >"$tmp/beta.in"
+  printf 'sleep 5\nping -c 2 beta.lan\nsleep 6\n' >"$tmp/gamma.in"
+  perl -e 'alarm 240; exec @ARGV' "$b/strata-emu" -c 12 -g none -N "lan:127.0.0.1:$lp,name=alpha,ip=1,nostart" \
+    -d "$tmp/alpha.img" -i "$tmp/alpha.in" "$b/bootrom.stx" >"$tmp/alpha.out" 2>&1 &
+  pidA=$!
+  sleep 1
+  STRATA_LAN="ws://127.0.0.1:$lp/" STRATA_LAN_NAME=beta STRATA_LAN_IP=2 perl -e 'alarm 240; exec @ARGV' "$tmp/wemu" -c 12 -J -g none -N web \
+    -d "$tmp/beta.img" -i "$tmp/beta.in" "$b/bootrom.stx" >"$tmp/beta.out" 2>&1 &
+  pidB=$!
+  STRATA_LAN="ws://127.0.0.1:$lp/" STRATA_LAN_NAME=gamma STRATA_LAN_IP=3 perl -e 'alarm 240; exec @ARGV' "$tmp/wemu" -c 12 -J -g none -N web \
+    -d "$tmp/gamma.img" -i "$tmp/gamma.in" "$b/bootrom.stx" >"$tmp/gamma.out" 2>&1 &
+  pidG=$!
+  wait $pidA $pidB $pidG
+  kill $pidL 2>/dev/null; wait $pidL 2>/dev/null
+  if grep -q '^--- beta.lan: 2 sent, 2 received' "$tmp/alpha.out" && grep -q '^--- alpha.lan: 2 sent, 2 received' "$tmp/beta.out" &&
+     grep -q '^--- gamma.lan: 2 sent, 2 received' "$tmp/beta.out" && grep -q '^--- beta.lan: 2 sent, 2 received' "$tmp/gamma.out" &&
+     grep -q '^lan: beta, 10.0.0.2' "$tmp/beta.out" && grep -q '^lan: gamma, 10.0.0.3' "$tmp/gamma.out"; then
+    printf '%-14s OK   a native machine and two WebAssembly machines on the JavaScript switch: ping by name\n' web-lan
+  else
+    printf '%-14s FAIL\n' web-lan
+    for m in alpha beta gamma; do echo "---- $m"; grep -E "lan|PING|bytes|---|no answer" "$tmp/$m.out" | tail -8; done
+    echo "---- the switch"; cat "$tmp/lan-switch.err"; fail=1
+  fi
+else
+  printf '%-14s SKIP (needs build/disk-lan.img, node with WebSocket)\n' web-lan
+fi
+
 # the page's view of the guest's web server: StrataOS runs httpd; node waits
 # until port 80 listens (web_port_listening: a SYN probe) and fetches / through
 # web_http_open / send / recv / close, the calls the play page's Service

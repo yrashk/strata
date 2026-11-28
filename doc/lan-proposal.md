@@ -1,10 +1,13 @@
 # Many StrataOS machines on one network: survey and plan
 
-Status: a proposal, of which steps 1 to 3 of the plan are built: the switch
+Status: steps 1 to 4, 6 and 7 of the plan are built: the switch
 (`tools/strata-switch.c`, test `lan-switch`), the simulators' `-N lan`
-with `tools/lan.sh` (tests `lan`, `lan-rtl`), and the NAT shared by several
-machines, the switch's uplink (`-n`, test `lan-nat`). Nothing else under "Design" or
-"Plan" is implemented yet. The survey describes the tree at commit 6b5059d
+with `tools/lan.sh` (tests `lan`, `lan-rtl`), the NAT shared by several
+machines (`-n`, test `lan-nat`), the play page's machines and LAN modes with
+the switch in JavaScript (tests `lan-switch-js`, `wasm`'s `web-lan`), the
+guest's part (`ifconfig`, `lan`, a number that follows the link) and the
+documents. Step 5 (across the Internet) is postponed; its decisions (section
+4) are open. Built besides, not in the plan: `make wlan` (below). The survey describes the tree at commit 6b5059d
 (2026-11-27).
 
 The goal: any number of StrataOS machines (the emulator, the RTL simulator,
@@ -284,6 +287,22 @@ test) and lands on its own.
    two wasm machines and a native emulator on one `strata-switch`, ping and
    TCP between all three. Checked in the in-app browser: two machines on one
    page, two tabs, page plus desktop.
+   *Done (2026-11-28):* `site/play/switch.js` (no NAT; a DNS hook the page
+   answers over HTTPS), `tools/switch-node.mjs` (it served on UDP and
+   WebSocket with the C switch's flags), `StrataNet.join` in `net.js`,
+   `site/play/lan.js` (the three LAN modes), and the page: a worker and a
+   record per machine (console history, an off-screen screen, status), tabs
+   over the screen, "+ Add a machine" (from a one-machine network it moves to
+   *this page's machines* and restarts), the members strip (a click types a
+   ping), Invite (and a page opened from one asks before connecting); on a
+   LAN the presets boot `disk-lan.img` / `disk-wlan.img`. The old tab link
+   (every packet to every tab) is gone. `web-lan` pings by name among a native
+   emulator and two WebAssembly machines on the JavaScript switch (ping only,
+   not TCP). Checked in the in-app browser: two machines on one page, both
+   with StrataOS and with the window server; two tabs, and the tab that ran
+   the switch closed (the other took over, its machine joined again); the
+   page's machine on the desktop's C switch beside a desktop emulator; an
+   invitation link.
 5. **Across the Internet.** The trunk and `tools/lan-trunk.mjs`; tokens;
    `--nat-remote`; the README's self-hosting section (TLS proxy). Then, if
    wanted, the hosted rooms (`site/lanroom/`, a Worker and its Durable
@@ -291,9 +310,19 @@ test) and lands on its own.
    *Test `lan-trunk`* (mid): two switches trunked over loopback, a machine on
    each.
 6. **The guest** (2.7), each item with its line in `test-lan`.
+   *Done (2026-11-28):* the switches answer a UDP datagram to 10.0.0.62 port
+   8766 (`self`: the asker's name and address; anything else: the room's
+   members), which is simpler than DNS TXT records; `lan [self]` prints it,
+   `ifconfig` adds `lan  NAME.lan 10.0.0.N` when the link gave a host number;
+   the net server follows the link's number (`link_check`: at most once a
+   second, only when it wakes anyway, so no timer of its own; not on a NAT
+   link nor after `ifconfig ADDRESS`), and the desktop's `-N lan` takes a new
+   number from a second welcome. `self.lan` stays an A record (no CNAME).
 7. **Documents.** `common/net.h`'s header, `web/README.md` "Networking",
    `doc/strataos.md` (the net server's addresses), the play page's about
    text, `ROADMAP.md`, `HANDOFF.md`; a manual paragraph on the link modes.
+   *Done (2026-11-28)*, the manual in `ch-toolchain.tex` (`-N lan`) and
+   `ch-os.tex` (the programs, the address that follows the link).
 
 Touched: `common/net.h`, `common/netnat.h`, `tools/` (switch, lan.sh,
 lan-trunk.mjs, tests), `tools/tests.sh` (one line per test, each with its own

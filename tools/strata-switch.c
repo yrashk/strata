@@ -51,7 +51,10 @@
  *     here: NAME.lan or NAME, a member's name -> its address; self -> the
  *     asker; switch -> 10.0.0.62; another NAME.lan: no such name; any other
  *     name: refused (no uplink yet), at once;
- *   - 10.0.0.62, the switch itself, answers pings;
+ *   - 10.0.0.62, the switch itself, answers pings, and a UDP datagram to its
+ *     port 8766: "self" -> "NAME.lan 10.0.0.N\n" (the asker's own), anything
+ *     else ("members") -> a line "10.0.0.N NAME.lan" for each member of the
+ *     asker's room, the asker's own marked " (this machine)" (ifconfig, lan);
  *   - with the uplink (-n): anything else outside 10.0.0.0/24, and DNS
  *     queries for names that are not the LAN's, go out through the NAT;
  *   - a TCP SYN to an address nobody has is answered with a RST (refused at
@@ -476,6 +479,28 @@ static bool dns(Member *m, const uint8_t *p, unsigned hl, unsigned tl) {
   return true;
 }
 
+/* A UDP datagram to the switch's port: who the asker is, or the room. */
+#define SW_INFO_PORT 8766
+static void info(Member *m, const uint8_t *p, unsigned hl, unsigned tl) {
+  const uint8_t *u = p + hl;
+  unsigned ul = be16(u + 4);
+  if (ul < 8 || hl + ul > tl) return;
+  bool self = ul - 8 >= 4 && !memcmp(u + 8, "self", 4);
+  uint8_t r[SW_MTU];
+  char *d = (char *)r + 28;
+  size_t room = SW_MTU - 28, k = 0;
+  if (self) k = (size_t)snprintf(d, room, "%s.lan 10.0.0.%d\n", m->name, m->n);
+  else
+    for (int n = 1; n <= SW_HOSTS && k + 64 < room; n++) {
+      Member *o = member_at(m->room, n);
+      if (o) k += (size_t)snprintf(d + k, room - k, "10.0.0.%d %s.lan%s\n", n, o->name, o == m ? " (this machine)" : "");
+    }
+  put16(r + 20, SW_INFO_PORT); put16(r + 22, be16(u));
+  put16(r + 24, (uint32_t)k + 8); put16(r + 26, 0);
+  ip_head(r, addr_of(SW_SELF), be32(p + 12), 17, 28 + (unsigned)k);
+  deliver(m, r, 28 + (unsigned)k);
+}
+
 /* ------------------------------------------------------------ a member's packet */
 static void packet(Member *m, const uint8_t *p, unsigned n) {
   uint64_t t = now_ms();
@@ -503,6 +528,7 @@ static void packet(Member *m, const uint8_t *p, unsigned n) {
   }
   if (dst == addr_of(SW_SELF)) {
     if (p[9] == 1) { echo(m, p, hl, tl); return; }
+    if (p[9] == 17 && tl >= hl + 8 && be16(p + hl + 2) == SW_INFO_PORT) { info(m, p, hl, tl); return; }
   }
   if (p[9] == 17 && tl >= hl + 8 && be16(p + hl + 2) == 53 && dns(m, p, hl, tl)) return;
   if ((dst & 0xffffff00u) != SW_NET && uplink_for(m)) { m->up++; nat_input(p, tl); return; } /* (the LAN never goes out) */

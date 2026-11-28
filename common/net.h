@@ -315,6 +315,11 @@ static inline void net_lan_poll(void) {
     if (b[0] == 0) {
       net_lan_heard = net_ms();
       if (n >= 2 && b[1] == 'E') fprintf(stderr, "-N lan: the switch says: %.*s\n", (int)(n - 2), (char *)b + 2);
+      if (n >= 5 && b[1] == 'A' && b[3] && b[3] != net_hint) { /* joined again with another number: the guest follows it */
+        net_hint = b[3];
+        net_lan_hello[3] = b[3];
+        fprintf(stderr, "-N lan: the switch gave this machine 10.0.0.%u now\n", net_hint);
+      }
       continue;
     }
     if (n > (ssize_t)NET_MTU) { net_drops++; continue; }

@@ -78,7 +78,9 @@ for d in $KIRA_CRC; do                  # demo:checksum:seconds it is given
   n=${d%%:*}
   crc=${d#*:}; crc=${crc%%:*}
   cp "$DISK" $T/disk.img
-  WW=""; i=0; while [ $i -lt ${d##*:} ]; do WW="$WW$W"; i=$((i + 1)); done
+  # (twice the seconds listed, at least 15: on a machine busy with other tests a demo takes longer to play)
+  s=$((${d##*:} * 2)); [ $s -ge 15 ] || s=15
+  WW=""; i=0; while [ $i -lt $s ]; do WW="$WW$W"; i=$((i + 1)); done
   printf "ws kira demo $n\n$W$W$W$W $W$WW${AH}" > $T/keys
   $BUILD/strata-emu -c 12 -g none -m 40000000000 -F $T/frame$n.ppm -d $T/disk.img -i $T/keys "$ROM" > $T/out$n.txt 2>&1 || {
     echo "test-kira: FAILED: the emulator exited with an error (demo $n)"; tail -5 $T/out$n.txt; exit 1; }

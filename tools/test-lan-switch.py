@@ -8,19 +8,23 @@ member gone silent, a machine started again taking its place back, the rate
 limit, a request that is not a WebSocket.
 
 What the members see is written as a transcript and compared with
-tools/test-lan-switch.out (`-u` rewrites it). The same script is meant to
-drive any implementation of the switch that listens the same way.
+tools/test-lan-switch.out (`-u` rewrites it). The same script drives any
+implementation of the switch that listens the same way: the C one, and the
+JavaScript one (site/play/switch.js, served by tools/switch-node.mjs: test
+lan-switch-js), which must give the same answers.
 
   tools/test-lan-switch.py [-u] build/strata-switch
+  tools/test-lan-switch.py "node tools/switch-node.mjs"
 """
-import os, socket, struct, subprocess, sys, time, base64, select
+import os, socket, struct, subprocess, sys, time, base64, select, shlex
 
 here = os.path.dirname(os.path.abspath(__file__))
 args = sys.argv[1:]
 update = bool(args) and args[0] == "-u"
 if update: args = args[1:]
 if len(args) != 1: sys.exit(__doc__)
-SWITCH = args[0]
+SWITCH = shlex.split(args[0])          # (a command: the switch and its first words)
+NAME = "lan-switch-js" if any(w.endswith(".mjs") or w.endswith(".js") for w in SWITCH) else "lan-switch"
 BASE = 50000 + os.getpid() % 2500 * 3          # a port range of its own (test-wasm: 40000..49999)
 procs = []
 out = []
@@ -31,7 +35,7 @@ def log(s):
 
 
 def start(port, *opts):
-    p = subprocess.Popen([SWITCH, "-p", str(port), *opts], stderr=subprocess.PIPE)
+    p = subprocess.Popen([*SWITCH, "-p", str(port), *opts], stderr=subprocess.PIPE)
     procs.append(p)
     t = time.time() + 5
     while time.time() < t:                     # ready when its TCP port takes a connection
@@ -281,6 +285,8 @@ try:
 
     log("-- the switch itself, absent addresses")
     a.send(ping(a.addr, "10.0.0.62", 3)); a.expect("pings the switch")
+    a.send(udp(a.addr, "10.0.0.62", 41000, 8766, b"self")); m = a.recv(); log("alpha asks the switch who it is: %r" % (bytes(m[28:]) if m else None))
+    b.send(udp(b.addr, "10.0.0.62", 41001, 8766, b"members")); m = b.recv(); log("beta asks for the members: %r" % (bytes(m[28:]) if m else None))
     a.send(syn(a.addr, "10.0.0.40", 49152, 80, 1000)); a.expect("connects to 10.0.0.40:80")
     a.send(syn(a.addr, "93.184.216.34", 49153, 443, 7)); a.expect("connects to 93.184.216.34:443")
     a.send(udp(a.addr, "10.0.0.40", 5000, 7, b"anyone?")); a.expect_none("sends a datagram to 10.0.0.40")
@@ -356,6 +362,6 @@ if text != want:
     import difflib
     sys.stdout.writelines(difflib.unified_diff(want.splitlines(True), text.splitlines(True), "expected", "got"))
     print("--- the switches' logs\n" + "\n".join(errs))
-    print("lan-switch     FAIL  the members saw something else (above)")
+    print("%-14s FAIL  the members saw something else (above)" % NAME)
     sys.exit(1)
-print("lan-switch     OK    %d lines: names, numbers, packets, spoofing, broadcast, DNS, refusals, rooms, limits" % len(out))
+print("%-14s OK    %d lines: names, numbers, packets, spoofing, broadcast, DNS, refusals, rooms, limits" % (NAME, len(out)))
