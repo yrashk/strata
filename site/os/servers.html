@@ -2326,7 +2326,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 <a href="#swarm-82"><span class="n">82</span><code>UNBIND</code><span>No longer</span></a>
 </div>
 <article class="op" id="swarm-80">
-<h4><span class="n">80</span><a class="opname" href="../code/#os/servers/swarm.s:264"><code>CALL</code></a><span class="sum">Relay a request to a server of another machine</span></h4>
+<h4><span class="n">80</span><a class="opname" href="../code/#os/servers/swarm.s:265"><code>CALL</code></a><span class="sum">Relay a request to a server of another machine</span></h4>
 <p>swarm resolves the machine (a name without a dot is NAME.lan), sends the request there and answers with that machine&#x27;s reply: its result, its header&#x27;s words 8..24, its data.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2352,7 +2352,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="swarm-81">
-<h4><span class="n">81</span><a class="opname" href="../code/#os/servers/swarm.s:267"><code>BIND</code></a><span class="sum">Send a process&#x27;s file operations to another machine</span></h4>
+<h4><span class="n">81</span><a class="opname" href="../code/#os/servers/swarm.s:268"><code>BIND</code></a><span class="sum">Send a process&#x27;s file operations to another machine</span></h4>
 <p>Its requests to swarm that are not swarm&#x27;s own (its c2 is swarm&#x27;s: SPAWN mode bit 3) go to that machine&#x27;s fs from now on; those that waited for the BIND go now.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2370,7 +2370,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="swarm-82">
-<h4><span class="n">82</span><a class="opname" href="../code/#os/servers/swarm.s:270"><code>UNBIND</code></a><span class="sum">No longer</span></h4>
+<h4><span class="n">82</span><a class="opname" href="../code/#os/servers/swarm.s:271"><code>UNBIND</code></a><span class="sum">No longer</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k">handle</td><td class="at"></td><td class="ty"></td><td>the process&#x27;s pid</td></tr>

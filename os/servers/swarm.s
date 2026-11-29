@@ -57,8 +57,8 @@
 ; The wire: TCP port 5640, one connection per pair of machines and direction
 ; (the caller's: closed after 2 s unused, unless a process bound to that
 ; machine runs, and the least recently used one first when net, whose 64
-; sockets every process of the machine shares, or this table has no room:
-; a LAN of 60 machines calling one another needs more than either has).
+; sockets every process of the machine shares, or this table of 48 has no
+; room: a LAN of 60 machines calling one another needs more than either has).
 ; A frame: u32 the body's bytes, u32 kind, u64 call id; a CALL
 ; (kind 1) body: 24 bytes the server's name (zero-padded), u64 caller pid, u64
 ; data bytes, the 64-byte header, the data; a REPLY (kind 2): the 64-byte
@@ -81,7 +81,8 @@ PORT     = 5640                         ; the wire's TCP port
 POLL     = 20000                        ; ticks between looks at the connections when idle
 CALL_TO  = 5000000                      ; a far machine's 5 s to answer
 WAIT_TO  = 3000000                      ; an unbound request's 3 s to be bound
-NCONN    = 8                            ; connections: in (calls come) or out (we call)
+NCONN    = 48                           ; connections: in (calls come) or out (we call); net's other
+                                        ; 16 sockets stay for the rest of the machine (our listener too)
 C_SIZE   = 64                           ; 0 state (0 free, 1 in, 2 out), 8 socket, 16 address, 24 header bytes so far, 32 the header,
                                         ; 48 (out) when last used
 OUT_IDLE = 2000000                      ; a connection we call on, unused for 2 s, is closed: net has
