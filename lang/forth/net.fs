@@ -23,7 +23,7 @@
 \
 \ A socket is the server's id for it (a small number). Results below zero
 \ are errors: -1 refused, reset or not ours, -4 no network server, -6 no
-\ free socket (the server has 8, TCP and UDP together, for the machine), -7 port in use, -8
+\ free socket (the server has 64, TCP and UDP together, for the machine), -7 port in use, -8
 \ no answer. An address is IPv4 in a cell: a.b.c.d = a<<24 | b<<16 | c<<8 | d.
 
 inline-limit @  4 inline-limit !                \ code space is scarce under StrataOS: even small

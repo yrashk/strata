@@ -2025,7 +2025,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 <div><b>reached by</b>LOOKUP &quot;net&quot;</div>
 <div><b>source</b><a class="srcpath" href="../code/#os/servers/net.s">os/servers/net.s</a></div>
 </div>
-<p class="srvnote"><code>net [ADDRESS]</code> starts it; the first program that needs the network starts one if none runs. Addresses are u32 in a word (a.b.c.d = a &lt;&lt; 24 | b &lt;&lt; 16 | c &lt;&lt; 8 | d; the upper 32 bits of a handle are ignored). 8 sockets in all, TCP or UDP, each with a 1 KiB receive ring and a 1 KiB send buffer; segments of at most 1024 bytes. A socket belongs to the process that made it (ACCEPT: the one that accepted it); a request naming another process&#x27;s socket, a free one or one closed already gets −1. One request at a time may wait on a socket. proc sends CLEANUP when a process ends (its sockets close, its pings and resolves are dropped) and CANCEL when one that catches interrupts is interrupted (its waiting requests answer −2), once net has said with REGISTER mode 1, at the end of its start, that it makes no more calls to proc.</p>
+<p class="srvnote"><code>net [ADDRESS]</code> starts it; the first program that needs the network starts one if none runs. Addresses are u32 in a word (a.b.c.d = a &lt;&lt; 24 | b &lt;&lt; 16 | c &lt;&lt; 8 | d; the upper 32 bits of a handle are ignored). 64 sockets in all, TCP or UDP, each with a 1 KiB receive ring and a 1 KiB send buffer (in the server&#x27;s arena; a UDP socket&#x27;s ring is both, 2 KiB); segments of at most 1024 bytes. A socket belongs to the process that made it (ACCEPT: the one that accepted it); a request naming another process&#x27;s socket, a free one or one closed already gets −1. One request at a time may wait on a socket. proc sends CLEANUP when a process ends (its sockets close, its pings and resolves are dropped) and CANCEL when one that catches interrupts is interrupted (its waiting requests answer −2), once net has said with REGISTER mode 1, at the end of its start, that it makes no more calls to proc.</p>
 <div class="opindex">
 <a href="#net-1"><span class="n">1</span><code>READ</code><span>Read from a TCP connection</span></a>
 <a href="#net-2"><span class="n">2</span><code>WRITE</code><span>Write to a TCP connection</span></a>
@@ -2043,7 +2043,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 <a href="#net-61"><span class="n">61</span><code>SETDNS</code><span>Set the resolvers</span></a>
 </div>
 <article class="op" id="net-1">
-<h4><span class="n">1</span><a class="opname" href="../code/#os/servers/net.s:549"><code>READ</code></a><span class="sum">Read from a TCP connection</span></h4>
+<h4><span class="n">1</span><a class="opname" href="../code/#os/servers/net.s:556"><code>READ</code></a><span class="sum">Read from a TCP connection</span></h4>
 <p>Waits while nothing has arrived and the connection is open. At most 1024 bytes are given at a time; reading reopens a small window to the peer.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2063,7 +2063,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-2">
-<h4><span class="n">2</span><a class="opname" href="../code/#os/servers/net.s:556"><code>WRITE</code></a><span class="sum">Write to a TCP connection</span></h4>
+<h4><span class="n">2</span><a class="opname" href="../code/#os/servers/net.s:563"><code>WRITE</code></a><span class="sum">Write to a TCP connection</span></h4>
 <p>Waits while the send buffer is full. Takes what fits, at most 1024 bytes; the library writes the rest.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2083,7 +2083,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-4">
-<h4><span class="n">4</span><a class="opname" href="../code/#os/servers/net.s:590"><code>CLOSE</code></a><span class="sum">Close a socket, or stop sending on it</span></h4>
+<h4><span class="n">4</span><a class="opname" href="../code/#os/servers/net.s:597"><code>CLOSE</code></a><span class="sum">Close a socket, or stop sending on it</span></h4>
 <p>Answered at once. TCP: what is still buffered is sent, then FIN, and the connection finishes on its own; a request another thread had waiting on the socket gets −1. A listener&#x27;s connections not yet accepted are reset. With mode bit 0 only sending stops (TCP): FIN after the data, and the socket stays readable until the peer closes; a UDP socket is left as it is.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2098,7 +2098,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-50">
-<h4><span class="n">50</span><a class="opname" href="../code/#os/servers/net.s:837"><code>STAT</code></a><span class="sum">The interface, its counters and the sockets in use</span></h4>
+<h4><span class="n">50</span><a class="opname" href="../code/#os/servers/net.s:844"><code>STAT</code></a><span class="sum">The interface, its counters and the sockets in use</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k"></td><td class="at"></td><td class="ty"></td><td>nothing</td></tr>
@@ -2110,7 +2110,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 <tr><td class="k"></td><td class="at">+16</td><td class="ty">u64</td><td>packets in</td></tr>
 <tr><td class="k"></td><td class="at">+24</td><td class="ty">u64</td><td>packets out</td></tr>
 <tr><td class="k"></td><td class="at">+32</td><td class="ty">u64</td><td>packets dropped — bad, not for us, or no room</td></tr>
-<tr><td class="k"></td><td class="at">+40</td><td class="ty">u64</td><td>socket slots — 8</td></tr>
+<tr><td class="k"></td><td class="at">+40</td><td class="ty">u64</td><td>socket slots — 64</td></tr>
 <tr><td class="k"></td><td class="at">+48</td><td class="ty">u64</td><td>first resolver</td></tr>
 <tr><td class="k"></td><td class="at">+56</td><td class="ty">u64</td><td>second resolver — 0: none</td></tr>
 <tr><td class="k"></td><td class="at"></td><td class="ty"></td><td>per socket in use:</td></tr>
@@ -2129,7 +2129,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-51">
-<h4><span class="n">51</span><a class="opname" href="../code/#os/servers/net.s:616"><code>SETIP</code></a><span class="sum">Set the interface&#x27;s address</span></h4>
+<h4><span class="n">51</span><a class="opname" href="../code/#os/servers/net.s:623"><code>SETIP</code></a><span class="sum">Set the interface&#x27;s address</span></h4>
 <p>Any process may set it.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2140,7 +2140,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-52">
-<h4><span class="n">52</span><a class="opname" href="../code/#os/servers/net.s:759"><code>PING</code></a><span class="sum">Send an ICMP echo request and wait for the reply</span></h4>
+<h4><span class="n">52</span><a class="opname" href="../code/#os/servers/net.s:766"><code>PING</code></a><span class="sum">Send an ICMP echo request and wait for the reply</span></h4>
 <p>The payload is the bytes 0, 1, 2, ... Up to 4 pings wait at once. A reply counts if it comes from the address pinged with the request&#x27;s sequence number.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2159,7 +2159,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-53">
-<h4><span class="n">53</span><a class="opname" href="../code/#os/servers/net.s:716"><code>CONNECT</code></a><span class="sum">Open a TCP connection</span></h4>
+<h4><span class="n">53</span><a class="opname" href="../code/#os/servers/net.s:723"><code>CONNECT</code></a><span class="sum">Open a TCP connection</span></h4>
 <p>Waits until the connection is established or fails. The SYN is sent again after 250 ms, doubling up to 8 s; after 8 retransmissions it is given up. A failed connection&#x27;s socket is freed.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2178,7 +2178,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-54">
-<h4><span class="n">54</span><a class="opname" href="../code/#os/servers/net.s:628"><code>LISTEN</code></a><span class="sum">Listen for TCP connections on a port</span></h4>
+<h4><span class="n">54</span><a class="opname" href="../code/#os/servers/net.s:635"><code>LISTEN</code></a><span class="sum">Listen for TCP connections on a port</span></h4>
 <p>Connections are established by net as they arrive, and wait for an ACCEPT.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2194,7 +2194,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-55">
-<h4><span class="n">55</span><a class="opname" href="../code/#os/servers/net.s:563"><code>ACCEPT</code></a><span class="sum">Take the next established connection of a listener</span></h4>
+<h4><span class="n">55</span><a class="opname" href="../code/#os/servers/net.s:570"><code>ACCEPT</code></a><span class="sum">Take the next established connection of a listener</span></h4>
 <p>Waits while none is there. The connection belongs to the caller from then on.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2212,7 +2212,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-56">
-<h4><span class="n">56</span><a class="opname" href="../code/#os/servers/net.s:657"><code>UDP</code></a><span class="sum">Make a UDP socket bound to a port</span></h4>
+<h4><span class="n">56</span><a class="opname" href="../code/#os/servers/net.s:664"><code>UDP</code></a><span class="sum">Make a UDP socket bound to a port</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k">handle</td><td class="at"></td><td class="ty"></td><td>the port (0: any free one, from 49152 up)</td></tr>
@@ -2227,7 +2227,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-57">
-<h4><span class="n">57</span><a class="opname" href="../code/#os/servers/net.s:683"><code>SENDTO</code></a><span class="sum">Send a datagram from a UDP socket</span></h4>
+<h4><span class="n">57</span><a class="opname" href="../code/#os/servers/net.s:690"><code>SENDTO</code></a><span class="sum">Send a datagram from a UDP socket</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k">handle</td><td class="at"></td><td class="ty"></td><td>the socket id</td></tr>
@@ -2244,7 +2244,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-58">
-<h4><span class="n">58</span><a class="opname" href="../code/#os/servers/net.s:570"><code>RECVFROM</code></a><span class="sum">Receive a datagram on a UDP socket</span></h4>
+<h4><span class="n">58</span><a class="opname" href="../code/#os/servers/net.s:577"><code>RECVFROM</code></a><span class="sum">Receive a datagram on a UDP socket</span></h4>
 <p>Waits while none is queued. Datagrams are queued in the socket&#x27;s 1 KiB ring with their sender; one that does not fit (with its 8-byte record, more than 1016 bytes in an empty ring) is dropped. What does not fit the length asked for is lost.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2266,7 +2266,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-60">
-<h4><span class="n">60</span><a class="opname" href="../code/#os/servers/net.s:3129"><code>RESOLVE</code></a><span class="sum">A host name&#x27;s IPv4 addresses (DNS)</span></h4>
+<h4><span class="n">60</span><a class="opname" href="../code/#os/servers/net.s:3256"><code>RESOLVE</code></a><span class="sum">A host name&#x27;s IPv4 addresses (DNS)</span></h4>
 <p>The name is taken in lower case, without a final dot. A dotted quad and <code>localhost</code> are answered at once; names in the cache (16 entries, for their TTL, at most an hour; names of 64 bytes or more are not kept) too. Otherwise an A query goes over UDP to port 53 of the first resolver; with no answer in a second, to the second, then each once more. CNAME chains are followed (up to 8). Two resolves may wait at once.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2290,7 +2290,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-61">
-<h4><span class="n">61</span><a class="opname" href="../code/#os/servers/net.s:3216"><code>SETDNS</code></a><span class="sum">Set the resolvers</span></h4>
+<h4><span class="n">61</span><a class="opname" href="../code/#os/servers/net.s:3343"><code>SETDNS</code></a><span class="sum">Set the resolvers</span></h4>
 <p>With no second resolver every try goes to the first.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2319,14 +2319,14 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 <div><b>reached by</b>LOOKUP &quot;swarm&quot;; a child spawned with SPAWN mode bit 3 has it as c2</div>
 <div><b>source</b><a class="srcpath" href="../code/#os/servers/swarm.s">os/servers/swarm.s</a></div>
 </div>
-<p class="srvnote"><code>swarm &amp;</code> starts it (the LAN disks&#x27; rc): its image says it is a server (&quot;SERV&quot; after &quot;SYS2&quot;), so proc makes it the server of an empty core. It relays requests over TCP (port 5640) to the swarm of another machine of the LAN (a switch&#x27;s: <code>-N lan</code>), which makes them, as itself, to its own servers (fs, proc, pipe, or one a program registered: <code>greetd</code>; a name is 1..24 bytes) when its <code>/etc/exports</code> names them (a line each, <code>NAME</code> or <code>NAME ro</code>; fs <code>ro</code>: only READ, OPEN mode 0, CLOSE, CWD, STAT, STATFS, QUERY, TAGS2, GETATTR, FIND), and sends back the reply. Any other request comes from a child bound to a machine (<code>at</code>): it is sent to that machine&#x27;s fs, after BIND (it waits for its BIND up to 3 s, then −1). Memory lent with a request does not cross (LOADIMG, READALL, WRITEALL: −5). The server &quot;swarm&quot; of the far machine answers ops of its own, for <code>on</code> and <code>at</code>: 90 RUN (data: a command line: the program runs there, its input and output pipes; → a job, 1..4; mode bit 0, <code>on -c</code>: only started there, → its pid: in a new window, <code>term CMD</code>, when ws runs there, else its output on that console and no input), 91 OUT (handle = job, length = most bytes: its output without waiting; 0 at the end, −3 none yet), 92 WAIT (handle = job: its exit status; the reply&#x27;s mode word is 1 once it has ended), 93 KILL, 94 IN (handle = job, data: bytes for its input → those taken, −3 the pipe is full; no data: its input ends), 95 SIGNAL (an interrupt: Ctrl-C), 96 GONE (handle = a pid of the calling machine: the fs handles held for it close; <code>at</code>&#x27;s UNBIND sends it). A job belongs to the caller&#x27;s machine: one nobody asks about for 15 s is killed, and a connection that goes takes its jobs and fs handles with it. A connection to a far machine closes after 2 s unused (net has 8 sockets for the whole machine), and the oldest one when there is no room. One call goes out at a time; calls in are served meanwhile. A far machine that does not answer within 5 s: −8 (never retried: at most once). Machines&#x27; names stay resolved for 60 s (a failed call drops the name). A first cut of the proposal&#x27;s stages 1 and 3.</p>
+<p class="srvnote"><code>swarm &amp;</code> starts it (the LAN disks&#x27; rc): its image says it is a server (&quot;SERV&quot; after &quot;SYS2&quot;), so proc makes it the server of an empty core. It relays requests over TCP (port 5640) to the swarm of another machine of the LAN (a switch&#x27;s: <code>-N lan</code>), which makes them, as itself, to its own servers (fs, proc, pipe, or one a program registered: <code>greetd</code>; a name is 1..24 bytes) when its <code>/etc/exports</code> names them (a line each, <code>NAME</code> or <code>NAME ro</code>; fs <code>ro</code>: only READ, OPEN mode 0, CLOSE, CWD, STAT, STATFS, QUERY, TAGS2, GETATTR, FIND), and sends back the reply. Any other request comes from a child bound to a machine (<code>at</code>): it is sent to that machine&#x27;s fs, after BIND (it waits for its BIND up to 3 s, then −1). Memory lent with a request does not cross (LOADIMG, READALL, WRITEALL: −5). The server &quot;swarm&quot; of the far machine answers ops of its own, for <code>on</code> and <code>at</code>: 90 RUN (data: a command line: the program runs there, its input and output pipes; → a job, 1..4; mode bit 0, <code>on -c</code>: only started there, → its pid: in a new window, <code>term CMD</code>, when ws runs there, else its output on that console and no input), 91 OUT (handle = job, length = most bytes: its output without waiting; 0 at the end, −3 none yet), 92 WAIT (handle = job: its exit status; the reply&#x27;s mode word is 1 once it has ended), 93 KILL, 94 IN (handle = job, data: bytes for its input → those taken, −3 the pipe is full; no data: its input ends), 95 SIGNAL (an interrupt: Ctrl-C), 96 GONE (handle = a pid of the calling machine: the fs handles held for it close; <code>at</code>&#x27;s UNBIND sends it). A job belongs to the caller&#x27;s machine: one nobody asks about for 15 s is killed, and a connection that goes takes its jobs and fs handles with it. A connection to a far machine closes after 2 s unused (net has 64 sockets for the whole machine, this table 8), and the oldest one when there is no room. One call goes out at a time; calls in are served meanwhile. A far machine that does not answer within 5 s: −8 (never retried: at most once). Machines&#x27; names stay resolved for 60 s (a failed call drops the name). A first cut of the proposal&#x27;s stages 1 and 3.</p>
 <div class="opindex">
 <a href="#swarm-80"><span class="n">80</span><code>CALL</code><span>Relay a request to a server of another machine</span></a>
 <a href="#swarm-81"><span class="n">81</span><code>BIND</code><span>Send a process&#x27;s file operations to another machine</span></a>
 <a href="#swarm-82"><span class="n">82</span><code>UNBIND</code><span>No longer</span></a>
 </div>
 <article class="op" id="swarm-80">
-<h4><span class="n">80</span><a class="opname" href="../code/#os/servers/swarm.s:263"><code>CALL</code></a><span class="sum">Relay a request to a server of another machine</span></h4>
+<h4><span class="n">80</span><a class="opname" href="../code/#os/servers/swarm.s:264"><code>CALL</code></a><span class="sum">Relay a request to a server of another machine</span></h4>
 <p>swarm resolves the machine (a name without a dot is NAME.lan), sends the request there and answers with that machine&#x27;s reply: its result, its header&#x27;s words 8..24, its data.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2352,7 +2352,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="swarm-81">
-<h4><span class="n">81</span><a class="opname" href="../code/#os/servers/swarm.s:266"><code>BIND</code></a><span class="sum">Send a process&#x27;s file operations to another machine</span></h4>
+<h4><span class="n">81</span><a class="opname" href="../code/#os/servers/swarm.s:267"><code>BIND</code></a><span class="sum">Send a process&#x27;s file operations to another machine</span></h4>
 <p>Its requests to swarm that are not swarm&#x27;s own (its c2 is swarm&#x27;s: SPAWN mode bit 3) go to that machine&#x27;s fs from now on; those that waited for the BIND go now.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2370,7 +2370,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="swarm-82">
-<h4><span class="n">82</span><a class="opname" href="../code/#os/servers/swarm.s:269"><code>UNBIND</code></a><span class="sum">No longer</span></h4>
+<h4><span class="n">82</span><a class="opname" href="../code/#os/servers/swarm.s:270"><code>UNBIND</code></a><span class="sum">No longer</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k">handle</td><td class="at"></td><td class="ty"></td><td>the process&#x27;s pid</td></tr>

@@ -23,4 +23,25 @@ $7f000001 7001 tcp-connect .
 s" a datagram" $7f000001 7001 cli @ udp-send .
 buf 64 srv @ udp-recv 49151 > . .ip buf swap type
 cli @ sock-close  srv @ sock-close
+\ ---- many sockets at once (net has 64 for the machine): 20 UDP, a listener and 20 connections
+create us 20 cells allot  create cs 20 cells allot  create ss 20 cells allot
+: u# ( i -- a ) cells us + ;  : c# ( i -- a ) cells cs + ;  : s# ( i -- a ) cells ss + ;
+: opened ( a -- f ) -1 20 0 do over i cells + @ 0> and loop nip ;
+: udp-all 20 0 do 7100 i + udp-open i u# ! loop ;
+udp-all us opened .
+s" to the twentieth" $7f000001 7119 0 u# @ udp-send .
+buf 64 19 u# @ udp-recv 7100 = . .ip buf swap type
+7200 tcp-listen dup lsn ! 0> .
+: connect-all 20 0 do $7f000001 7200 tcp-connect i c# ! loop ;
+: accept-all 20 0 do lsn @ tcp-accept i s# ! loop ;
+connect-all accept-all cs opened . ss opened .
+0 0 0 op-net-stat net .   \ in use: those 61 and one in TIME-WAIT
+: send-all 20 0 do i buf c! buf 1 i c# @ sock-write drop loop ;
+: echo-all 20 0 do buf 64 i s# @ sock-read buf swap i s# @ sock-write drop loop ;
+: check-all ( -- f ) -1 20 0 do buf 64 i c# @ sock-read 1 = buf c@ i = and and loop ;
+send-all echo-all check-all .
+: fill-up ( -- n ) 0 begin 0 udp-open 0> while 1+ repeat ;
+fill-up .  0 udp-open .   \ the last two free, the one in TIME-WAIT; then none: -6
+: close-all 20 0 do i u# @ sock-close i c# @ sock-close i s# @ sock-close loop ;
+close-all lsn @ sock-close
 bye

@@ -1884,7 +1884,7 @@ sl_done:
 ;   net_udp(port, 0 = any) -> handle;  net_sendto(h, ip, port, buf, len) -> n
 ;   net_recvfrom(h, buf, max, nb) -> n, a1 = ip, a2 = port (-3: none, nb = 1)
 ;   net_ping(ip, bytes, timeout) -> round trip in ticks, or -8
-;   net_stat(buf: 64 + 32 x 8 bytes) -> sockets; net_setip(ip)
+;   net_stat(buf: 64 + 32 x 64 bytes) -> sockets; net_setip(ip)
 ;   net_aton(text, len) -> ip or -1;  out_ip(ip) prints a.b.c.d
 ; The server's protocol (ops 50..58 and READ/WRITE/CLOSE) is in the header
 ; of os/servers/net.s.
@@ -2207,7 +2207,7 @@ net_setip:
         li    a4, 0                     ; ...
         j     sys_msg                   ; (tail call)
 
-; net_stat(a0 = buffer of 64 + 32 x 8 bytes) -> a0 = sockets in use; the buffer:
+; net_stat(a0 = buffer of 64 + 32 x 64 bytes) -> a0 = sockets in use; the buffer:
 ; u64 ip, u64 device STATUS, u64 packets in, u64 packets out, u64 packets
 ; dropped (bad, or not for us), u64 socket slots, u64 the two resolvers (0:
 ; none); then 32 bytes

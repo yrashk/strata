@@ -1948,8 +1948,11 @@ TCP/IP is a server, `os/servers/net.s`, like `fs`, `tty` and `pipe`:
   cached for their TTL (an hour at most) in 16 entries in the server's
   arena; dotted quads and `localhost` need no query (the library already
   answers those itself).
-- **TCP**: 8 sockets in all (TCP or UDP); each has a 1 KiB receive ring
-  (the window it advertises) and a 1 KiB send buffer; when none is free a
+- **TCP**: 64 sockets in all (TCP or UDP), for every process of the
+  machine; each has a 1 KiB receive ring (the window it advertises) and a
+  1 KiB send buffer, both in the server's arena (the records stay in its
+  D-LS; bytes go to and from the arena through a 1 KiB staging buffer, a
+  segment or a datagram at a time); when none is free a
   socket in TIME-WAIT is taken over (so a listener keeps accepting a
   browser's quick connections); segments of at most
   1024 bytes (MSS option); in-order receive (out-of-order segments are
@@ -1966,9 +1969,10 @@ TCP/IP is a server, `os/servers/net.s`, like `fs`, `tty` and `pipe`:
   CREATE gave it parked in the kernel and unparks it to send. Since `proc`
   waits for the answer, it sends only after `net`'s REGISTER mode 1 at the
   end of its start: from then on `net` makes no calls to `proc`.
-- D-LS: 39,096 bytes of data with the library, measured (0x98B8: rings,
-  send buffers, packet buffers, the resolver's names), under the 40 KiB
-  data extent; the loopback queue and the DNS cache are in the arena.
+- D-LS: 37,664 bytes of data with the library, measured (0x9320: the 64
+  socket records 16 KiB, packet buffers, the resolver's names), under the
+  40 KiB data extent; the rings and send buffers (128 KiB), the loopback
+  queue and the DNS cache are in the arena.
 
 **Requests** (endpoint from LOOKUP "net"; handle = socket id unless said
 otherwise):
@@ -1978,7 +1982,7 @@ otherwise):
 | 1 | READ | TCP: length = most bytes, mode bit 0 = do not block | bytes; 0 once the peer has closed and all was read; waits while nothing is there; -3 (mode bit 0); -1 after a reset |
 | 2 | WRITE | TCP: the data | bytes taken (at least 1; the library writes the rest); waits while the send buffer is full; -1 if closed |
 | 4 | CLOSE | mode bit 0 = only stop sending | 0. TCP: buffered data is sent, then FIN; the connection finishes on its own |
-| 50 | STAT | | sockets in use; data: u64 address, u64 device STATUS, u64 packets in, out, dropped, u64 socket slots, 2 reserved, then 32 bytes per socket (u8 id, state, protocol, flags; u16 local, remote port; u32 remote address, owner pid, bytes received not read, bytes not acknowledged, peer window, retransmissions) |
+| 50 | STAT | | sockets in use; data: u64 address, u64 device STATUS, u64 packets in, out, dropped, u64 socket slots (64), 2 reserved, then 32 bytes per socket (u8 id, state, protocol, flags; u16 local, remote port; u32 remote address, owner pid, bytes received not read, bytes not acknowledged, peer window, retransmissions) |
 | 51 | SETIP | handle = address | 0 |
 | 52 | PING | handle = address, length = payload bytes (<= 1400), mode = timeout (0: 1 s) | round trip in ticks; -8 |
 | 53 | CONNECT | handle = address, length = port | socket id once established; -1 refused, -8 no answer, -6 no free socket |
@@ -2085,7 +2089,7 @@ host opens `http://localhost:8080/`.
   HEAD`).
 - **Connections.** No connection open: `httpd` blocks in ACCEPT. Some
   open: it polls them (non-blocking READ and ACCEPT, a 5 ms sleep when
-  nothing happened), up to CONNS at a time (1..3, default 3; `net` has 8
+  nothing happened), up to CONNS at a time (1..3, default 3; `net` has 64
   sockets in all, the listener takes one, and a socket in TIME-WAIT is
   reused when none is free). A request is complete at the blank
   line after its headers (or when the client half-closes); only the
