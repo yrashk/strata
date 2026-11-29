@@ -14,8 +14,8 @@ dispatch = { file = "os/servers/net.s", first = ";\\s*dispatch", last = "^bad:" 
 calls = "message"
 note = """`net [ADDRESS]` starts it; the first program that needs the network starts one if none \
 runs. Addresses are u32 in a word (a.b.c.d = a << 24 | b << 16 | c << 8 | d; the upper 32 bits \
-of a handle are ignored). 64 sockets in all, TCP or UDP, each with a 1 KiB receive ring and a 1 KiB \
-send buffer (in the server's arena; a UDP socket's ring is both, 2 KiB); segments of at most 1024 bytes. A socket belongs to the process that made it (ACCEPT: \
+of a handle are ignored). 255 sockets in all, TCP or UDP, each with a 1 KiB receive ring and a 1 KiB \
+send buffer (in the server's arena with its record; a UDP socket's ring is both, 2 KiB); segments of at most 1024 bytes. A socket belongs to the process that made it (ACCEPT: \
 the one that accepted it); a request naming another process's socket, a free one or one closed \
 already gets −1. One request at a time may wait on a socket. proc sends CLEANUP when a process \
 ends (its sockets close, its pings and resolves are dropped) and CANCEL when one that catches \
@@ -89,16 +89,19 @@ name = "STAT"
 summary = "The interface, its counters and the sockets in use"
 
 [op.request]
+handle = "the first socket id to list (0: from the start)"
+length = "the most records wanted (0, or over 124: 124, what fits in a message)"
 
 [op.reply]
-result = "the sockets in use (the records that follow)"
+result = "the sockets in use from that id on in this page (the records that follow)"
+mode = "the id to ask from for the next page (0: none left)"
 data = [
   { type = "u64", name = "address", note = "the interface's" },
   { type = "u64", name = "STATUS", note = "the device's STATUS register" },
   { type = "u64", name = "packets in" },
   { type = "u64", name = "packets out" },
   { type = "u64", name = "packets dropped", note = "bad, not for us, or no room" },
-  { type = "u64", name = "socket slots", note = "64" },
+  { type = "u64", name = "socket slots", note = "255" },
   { type = "u64", name = "first resolver" },
   { type = "u64", name = "second resolver", note = "0: none" },
   { repeat = "per socket in use", fields = [

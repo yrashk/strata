@@ -635,7 +635,7 @@ NetServer >> stat [
      (`stat:` with an empty Dictionary)."
     ^self stat: Dictionary new ]
 NetServer >> stat: args [
-    "STAT (50): The interface, its counters and the sockets in use. Request: nothing. Reply: result: the sockets in use (the records that follow); data: address, STATUS, packets in, packets out, packets dropped, socket slots, first resolver, second resolver, records (per socket in use)."
+    "STAT (50): The interface, its counters and the sockets in use. Request: handle: the first socket id to list (0: from the start); length: the most records wanted (0, or over 124: 124, what fits in a message). Reply: mode: the id to ask from for the next page (0: none left); result: the sockets in use from that id on in this page (the records that follow); data: address, STATUS, packets in, packets out, packets dropped, socket slots, first resolver, second resolver, records (per socket in use)."
     ^self op: 50 named: 'STAT' args: args request: #() reply: #(#(#u64 'address') #(#u64 'STATUS') #(#u64 'packets in') #(#u64 'packets out') #(#u64 'packets dropped') #(#u64 'socket slots') #(#u64 'first resolver') #(#u64 'second resolver') #(#repeat 'per socket in use' #(#(#u8 'id') #(#u8 'state') #(#u8 'protocol') #(#u8 'flags') #(#u16 'local port') #(#u16 'remote port') #(#u32 'remote address') #(#u32 'owner pid') #(#u32 'bytes received, not yet read') #(#u32 'bytes sent, not yet acknowledged') #(#u32 'the peer''s window') #(#u32 'retransmissions')))) ]
 NetServer >> setip [
     "SETIP: Set the interface's address, with every request field zero (`setip:` with an empty

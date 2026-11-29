@@ -89,7 +89,9 @@ else
 fi
 # ---- 4. the network words and httpd.fs, over loopback (127.0.0.1: no link needed)
 # tests/nettest.fs uses the words at the prompt (on demand) and for good, TCP
-# and UDP within one process; then httpd.fs answers 12 requests sent with nc
+# and UDP within one process, and more sockets at once than a page of STAT
+# holds; netstat lists 140 sockets of a Forth in the background (pages of 32);
+# then httpd.fs answers 12 requests sent with nc
 # for the files of tests/http/ (tagged httptest): two files, a listing with
 # and without a trailing /, a listing with a subdirectory (/demo: src/),
 # HEAD, 404, 405, 400, a binary's type, the type
@@ -100,6 +102,8 @@ fi
 {
   printf 'forth < /forth/nettest.fs\n'
   printf -- '-n 2 forth -e 80 tcp-listen\n'
+  printf 'forth -e "require udp : hold 140 0 do 0 udp-open drop loop 3000 ms ; hold" &\n'
+  printf 'sleep 1\nnetstat | wc\nnetstat | grep udp | wc\nwait\n'
   printf 'forth httpd.fs 8000 12 > hlog &\n'
   printf 'echo "GET /httptest/note.txt HTTP/1.0" | nc 127.0.0.1 8000\n'
   printf 'echo "GET /httptest/page.html HTTP/1.0" | nc 127.0.0.1 8000\n'

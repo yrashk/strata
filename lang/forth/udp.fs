@@ -32,15 +32,18 @@ inline-limit @  4 inline-limit !                \ code space is scarce: primitiv
 : ping ( ip -- us|err ) 56 0 op-ping net ;       \ an echo request: the round trip, -8 no answer in 1 s
 
 \ ---- TCP: the other end of a connection ----------------------------------------------
-\ STAT's data: 64 bytes, then a 32-byte record per socket in use.
+\ STAT's data: 64 bytes, then a 32-byte record per socket in use, a page of them
+\ (STAT's handle: the first id; the reply's mode word: the next page's, 0 none).
 : sock-record ( i -- r ) 32 * 64 + 32 msg@ ;
+: stat-next ( -- id ) -40 8 msg@ @ ;            \ the reply header's mode word (offset 24)
 : sock-id   ( r -- id )   c@ ;
 : peer-port ( r -- port ) 6 + w@ ;
 : peer-ip   ( r -- ip )   8 + l@ ;
 : sock-peer ( sock -- ip port )                 \ the other end (0 0: not a socket of ours)
-  0 0 0 op-net-stat net 0 max  0 ?do
-    i sock-record  2dup sock-id = if nip dup peer-ip swap peer-port unloop exit then drop
-  loop drop 0 0 ;
+  0 begin                                       ( sock first )
+    0 0 op-net-stat net 0 max  stat-next >r  0 ?do
+      i sock-record  2dup sock-id = if nip dup peer-ip swap peer-port unloop rdrop exit then drop
+    loop  r> dup 0= until  2drop 0 0 ;
 
 \ ---- addresses ----------------------------------------------------------------------
 : ip>str ( ip -- addr u )                       \ "a.b.c.d" (in the pictured-number buffer)
