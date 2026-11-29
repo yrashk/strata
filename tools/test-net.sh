@@ -93,6 +93,7 @@ net 10.0.0.1 &
 tcpecho 7 1 &
 nc -l 5001
 nc -u -l 5003
+nc -u -l 5004 | wc -l
 cat /doc/about | nc 10.0.0.2 5002
 EOF
 cat >"$tmp/inB.txt" <<'EOF'
@@ -103,6 +104,8 @@ echo hello over tcp | nc 10.0.0.1 7
 cat /doc/motd | nc 10.0.0.1 5001
 sleep 1
 echo hello over udp | nc -u 10.0.0.1 5003
+sleep 1
+seq 300 | nc -u 10.0.0.1 5004
 nc -l 5002
 netstat
 EOF
@@ -125,12 +128,13 @@ check "$tmp/B.out" '^--- 10.0.0.1: 3 sent, [123] received' "ping summary"
 check "$tmp/B.out" '^hello over tcp$' "the line echoed through tcpecho"
 check "$tmp/A.out" 'Welcome to StrataOS' "the motd sent from B over TCP"
 check "$tmp/A.out" '^from 10.0.0.2:[0-9]*: hello over udp' "the datagram from B"
+check "$tmp/A.out" '^300 302 ' "a datagram of 1092 bytes from B, whole (over the 1 KiB of a TCP socket's ring)"
 check "$tmp/B.out" "$(head -1 "$here/os/files/about")" "the file sent from A over TCP"
 check "$tmp/A.out" 'all cores halted' "A halted"
 check "$tmp/B.out" 'all cores halted' "B halted"
 [ $ea -eq 0 ] && [ $eb -eq 0 ] || { echo "  exit status: A $ea, B $eb"; two=1; }
 if [ $two -eq 0 ]; then
-  printf '%-14s OK    two machines over UDP: ping, TCP both ways, UDP\n' net-two
+  printf '%-14s OK    two machines over UDP: ping, TCP both ways, UDP (1 KiB and more)\n' net-two
 else
   printf '%-14s FAIL\n' net-two; ok=1
   echo "---- A"; tail -25 "$tmp/A.out"; echo "---- B"; tail -25 "$tmp/B.out"

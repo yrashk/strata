@@ -2043,7 +2043,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 <a href="#net-61"><span class="n">61</span><code>SETDNS</code><span>Set the resolvers</span></a>
 </div>
 <article class="op" id="net-1">
-<h4><span class="n">1</span><a class="opname" href="../code/#os/servers/net.s:546"><code>READ</code></a><span class="sum">Read from a TCP connection</span></h4>
+<h4><span class="n">1</span><a class="opname" href="../code/#os/servers/net.s:549"><code>READ</code></a><span class="sum">Read from a TCP connection</span></h4>
 <p>Waits while nothing has arrived and the connection is open. At most 1024 bytes are given at a time; reading reopens a small window to the peer.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2063,7 +2063,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-2">
-<h4><span class="n">2</span><a class="opname" href="../code/#os/servers/net.s:553"><code>WRITE</code></a><span class="sum">Write to a TCP connection</span></h4>
+<h4><span class="n">2</span><a class="opname" href="../code/#os/servers/net.s:556"><code>WRITE</code></a><span class="sum">Write to a TCP connection</span></h4>
 <p>Waits while the send buffer is full. Takes what fits, at most 1024 bytes; the library writes the rest.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2083,7 +2083,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-4">
-<h4><span class="n">4</span><a class="opname" href="../code/#os/servers/net.s:587"><code>CLOSE</code></a><span class="sum">Close a socket, or stop sending on it</span></h4>
+<h4><span class="n">4</span><a class="opname" href="../code/#os/servers/net.s:590"><code>CLOSE</code></a><span class="sum">Close a socket, or stop sending on it</span></h4>
 <p>Answered at once. TCP: what is still buffered is sent, then FIN, and the connection finishes on its own; a request another thread had waiting on the socket gets −1. A listener&#x27;s connections not yet accepted are reset. With mode bit 0 only sending stops (TCP): FIN after the data, and the socket stays readable until the peer closes; a UDP socket is left as it is.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2098,7 +2098,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-50">
-<h4><span class="n">50</span><a class="opname" href="../code/#os/servers/net.s:834"><code>STAT</code></a><span class="sum">The interface, its counters and the sockets in use</span></h4>
+<h4><span class="n">50</span><a class="opname" href="../code/#os/servers/net.s:837"><code>STAT</code></a><span class="sum">The interface, its counters and the sockets in use</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k"></td><td class="at"></td><td class="ty"></td><td>nothing</td></tr>
@@ -2129,7 +2129,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-51">
-<h4><span class="n">51</span><a class="opname" href="../code/#os/servers/net.s:613"><code>SETIP</code></a><span class="sum">Set the interface&#x27;s address</span></h4>
+<h4><span class="n">51</span><a class="opname" href="../code/#os/servers/net.s:616"><code>SETIP</code></a><span class="sum">Set the interface&#x27;s address</span></h4>
 <p>Any process may set it.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2140,7 +2140,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-52">
-<h4><span class="n">52</span><a class="opname" href="../code/#os/servers/net.s:756"><code>PING</code></a><span class="sum">Send an ICMP echo request and wait for the reply</span></h4>
+<h4><span class="n">52</span><a class="opname" href="../code/#os/servers/net.s:759"><code>PING</code></a><span class="sum">Send an ICMP echo request and wait for the reply</span></h4>
 <p>The payload is the bytes 0, 1, 2, ... Up to 4 pings wait at once. A reply counts if it comes from the address pinged with the request&#x27;s sequence number.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2159,7 +2159,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-53">
-<h4><span class="n">53</span><a class="opname" href="../code/#os/servers/net.s:713"><code>CONNECT</code></a><span class="sum">Open a TCP connection</span></h4>
+<h4><span class="n">53</span><a class="opname" href="../code/#os/servers/net.s:716"><code>CONNECT</code></a><span class="sum">Open a TCP connection</span></h4>
 <p>Waits until the connection is established or fails. The SYN is sent again after 250 ms, doubling up to 8 s; after 8 retransmissions it is given up. A failed connection&#x27;s socket is freed.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2178,7 +2178,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-54">
-<h4><span class="n">54</span><a class="opname" href="../code/#os/servers/net.s:625"><code>LISTEN</code></a><span class="sum">Listen for TCP connections on a port</span></h4>
+<h4><span class="n">54</span><a class="opname" href="../code/#os/servers/net.s:628"><code>LISTEN</code></a><span class="sum">Listen for TCP connections on a port</span></h4>
 <p>Connections are established by net as they arrive, and wait for an ACCEPT.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2194,7 +2194,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-55">
-<h4><span class="n">55</span><a class="opname" href="../code/#os/servers/net.s:560"><code>ACCEPT</code></a><span class="sum">Take the next established connection of a listener</span></h4>
+<h4><span class="n">55</span><a class="opname" href="../code/#os/servers/net.s:563"><code>ACCEPT</code></a><span class="sum">Take the next established connection of a listener</span></h4>
 <p>Waits while none is there. The connection belongs to the caller from then on.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2212,7 +2212,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-56">
-<h4><span class="n">56</span><a class="opname" href="../code/#os/servers/net.s:654"><code>UDP</code></a><span class="sum">Make a UDP socket bound to a port</span></h4>
+<h4><span class="n">56</span><a class="opname" href="../code/#os/servers/net.s:657"><code>UDP</code></a><span class="sum">Make a UDP socket bound to a port</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k">handle</td><td class="at"></td><td class="ty"></td><td>the port (0: any free one, from 49152 up)</td></tr>
@@ -2227,7 +2227,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-57">
-<h4><span class="n">57</span><a class="opname" href="../code/#os/servers/net.s:680"><code>SENDTO</code></a><span class="sum">Send a datagram from a UDP socket</span></h4>
+<h4><span class="n">57</span><a class="opname" href="../code/#os/servers/net.s:683"><code>SENDTO</code></a><span class="sum">Send a datagram from a UDP socket</span></h4>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
 <tr><td class="k">handle</td><td class="at"></td><td class="ty"></td><td>the socket id</td></tr>
@@ -2244,7 +2244,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-58">
-<h4><span class="n">58</span><a class="opname" href="../code/#os/servers/net.s:567"><code>RECVFROM</code></a><span class="sum">Receive a datagram on a UDP socket</span></h4>
+<h4><span class="n">58</span><a class="opname" href="../code/#os/servers/net.s:570"><code>RECVFROM</code></a><span class="sum">Receive a datagram on a UDP socket</span></h4>
 <p>Waits while none is queued. Datagrams are queued in the socket&#x27;s 1 KiB ring with their sender; one that does not fit (with its 8-byte record, more than 1016 bytes in an empty ring) is dropped. What does not fit the length asked for is lost.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2266,7 +2266,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-60">
-<h4><span class="n">60</span><a class="opname" href="../code/#os/servers/net.s:3116"><code>RESOLVE</code></a><span class="sum">A host name&#x27;s IPv4 addresses (DNS)</span></h4>
+<h4><span class="n">60</span><a class="opname" href="../code/#os/servers/net.s:3129"><code>RESOLVE</code></a><span class="sum">A host name&#x27;s IPv4 addresses (DNS)</span></h4>
 <p>The name is taken in lower case, without a final dot. A dotted quad and <code>localhost</code> are answered at once; names in the cache (16 entries, for their TTL, at most an hour; names of 64 bytes or more are not kept) too. Otherwise an A query goes over UDP to port 53 of the first resolver; with no answer in a second, to the second, then each once more. CNAME chains are followed (up to 8). Two resolves may wait at once.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>
@@ -2290,7 +2290,7 @@ pid 7, made by <code>proc</code> at boot, on core 5.
 </tbody>
 </table></div></article>
 <article class="op" id="net-61">
-<h4><span class="n">61</span><a class="opname" href="../code/#os/servers/net.s:3203"><code>SETDNS</code></a><span class="sum">Set the resolvers</span></h4>
+<h4><span class="n">61</span><a class="opname" href="../code/#os/servers/net.s:3216"><code>SETDNS</code></a><span class="sum">Set the resolvers</span></h4>
 <p>With no second resolver every try goes to the first.</p>
 <div class="optable"><table>
 <tbody class="request"><tr class="sec"><th colspan="4">request</th></tr>

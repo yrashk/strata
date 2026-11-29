@@ -6,7 +6,8 @@
  `Server restoreFs` gives it back) and a server index (header word 48: a
  core's second server). A request is a message: an operation, a handle,
  a length, a mode and data out; a result, a handle, a length, a mode and
- data back (at most 1024 bytes of data each way)."
+ data back (at most 1024 bytes of data out; back, 1024, or what the
+ length word asks for, up to 4032)."
 
 Object subclass: #OSServer slots: 'register lookup index'.
 "An endpoint of a StrataOS server: what a message is sent to. register is
@@ -22,7 +23,8 @@ Object subclass: #OSServer slots: 'register lookup index'.
 Object subclass: #OSReply slots: 'result handle length mode data spec'.
 "The reply to one message to a server: result (the reply's first word; <
  0 an error), handle, length and mode (its other words) and data (a
- ByteArray of 1024 bytes, the reply's data at its start). spec, when the
+ ByteArray of 1024 bytes, or of what the request's length word asked for
+ up to 4032, the reply's data at its start). spec, when the
  op's spec is known, is the reply's layout, from which fields decodes a
  Dictionary. u8At: .. s64At: read little-endian words at a 0-based offset.
  ((OSReply new setResult: 0 handle: 0 length: 2 mode: 0 data: #[1 2]) u16At: 0) >>> 513"
@@ -83,7 +85,7 @@ SystemDictionary >> osSend: reg op: op handle: h length: n mode: m server: index
      and m are the request's words, index the core's server (header word
      48; 0: none); bytes (a String or ByteArray, or nil) is the request's
      data, and the reply's data is copied into reply (as much as fits, at
-     most 1024 bytes; nil: none). n nil means the data's size. Answers -1
+     most 4032 bytes; nil: none). n nil means the data's size. Answers -1
      if an argument is not of those kinds."
     <primitive: 116> ^-1 ]
 SystemDictionary >> osReply [
@@ -147,9 +149,11 @@ OSServer >> send: op handle: h length: n mode: m data: bytes [
      data, undecoded (no spec). n nil means the data's size. Connects
      first and disconnects after, for a server reached by name. When the
      register is lent to another server (a Window's ws), the register's
-     own server is put back for the message, and the other one after it."
+     own server is put back for the message, and the other one after it.
+     The reply's data holds 1024 bytes, or n + 16 when n asks for more
+     (RECVFROM's or READ's most bytes; up to 4032)."
     | reply r words holder |
-    reply := ByteArray new: 1024.
+    reply := ByteArray new: ((n isNil or: [n <= 1024]) ifTrue: [1024] ifFalse: [n + 16 min: 4032]).
     holder := Smalltalk lentRegisters at: register ifAbsent: [nil].
     (holder notNil and: [holder key == self]) ifTrue: [holder := nil].
     (holder notNil and: [lookup == nil]) ifTrue: [Smalltalk osLookup: (OSServer ownServerOf: register) into: register].
@@ -241,8 +245,8 @@ OSReply >> mode [
     "The reply's mode word."
     ^mode ]
 OSReply >> data [
-    "The reply's data: a ByteArray of 1024 bytes, what the server sent at
-     its start."
+    "The reply's data: a ByteArray of 1024 bytes (more when the request's
+     length asked for more), what the server sent at its start."
     ^data ]
 OSReply >> isError [
     "Answers whether the result is below 0.

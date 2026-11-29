@@ -32,7 +32,7 @@ Socket subclass: #TcpSocket slots: ''.
 
 Socket subclass: #UdpSocket slots: ''.
 "A UDP socket (UdpSocket open: any port; on: a port): send:to:port: one
- datagram (at most 1008 bytes), receive the next ({payload. address.
+ datagram (at most 1472 bytes), receive the next ({payload. address.
  port}; waits), receiveWithin: the same or nil after that many
  milliseconds."
 
@@ -166,17 +166,17 @@ UdpSocket class >> on: aPort [
     "Answers a UDP socket on aPort (0: any free one)."
     ^self id: (Net check: (NetServer default udp: (Dictionary new at: 'handle' put: aPort; yourself)) doing: 'udp') ]
 UdpSocket >> send: aString to: aHost port: aPort [
-    "Sends one datagram (at most 1008 bytes of aString) to aHost at aPort
+    "Sends one datagram (at most 1472 bytes of aString) to aHost at aPort
      (net SENDTO). Answers the payload's bytes sent."
     | p |
-    p := aString asByteArray. p size > 1008 ifTrue: [p := p copyFrom: 1 to: 1008].
+    p := aString asByteArray. p size > 1472 ifTrue: [p := p copyFrom: 1 to: 1472].
     ^Net check: (NetServer default sendto: (Dictionary new at: 'handle' put: id;
         at: 'address' put: (Net addressOf: aHost); at: 'port' put: aPort; at: 'payload' put: p; yourself)) doing: 'sendto' ]
 UdpSocket >> receiveWaiting: wait [
     "Answers {payload. address. port} of the next datagram, or nil when
      none has come and wait is false (net RECVFROM, mode bit 0)."
     | r n |
-    r := NetServer default recvfrom: (Dictionary new at: 'handle' put: id; at: 'length' put: 1008;
+    r := NetServer default recvfrom: (Dictionary new at: 'handle' put: id; at: 'length' put: 1472;
         at: 'mode' put: (wait ifTrue: [0] ifFalse: [1]); yourself).
     r result = -3 ifTrue: [^nil].
     n := Net check: r doing: 'recvfrom'.

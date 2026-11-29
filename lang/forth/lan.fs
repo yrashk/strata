@@ -18,8 +18,8 @@
 \                            whether it started
 \
 \ The switch (tools/strata-switch.c) is 10.0.0.62 and answers "members" on
-\ UDP port 8766; it lists at most what one datagram here holds (about 50
-\ machines). Each command is a child, `on` (os/progs/on.s), through proc's
+\ UDP port 8766, all of the LAN in one datagram (60 machines: 1114 bytes).
+\ Each command is a child, `on` (os/progs/on.s), through proc's
 \ SPAWN and WAIT: both ends need `swarm` (os/servers/swarm.s; the LAN disks
 \ start it), and the far machine's /etc/exports must name swarm.
 
@@ -28,16 +28,19 @@ inline-limit @  4 inline-limit !                \ code space is scarce: primitiv
 
 $0a00003e constant switch-ip                    \ 10.0.0.62
 8766 constant switch-port
-create members /payload allot                   \ the switch's answer
+1472 constant /dgram                            \ the most a datagram holds (net's limit; 60 machines: 1114)
+create members /dgram allot                     \ the switch's answer
 
-: recv-nb ( addr sock -- n )                    \ a datagram into addr if one has come, else -3
-  /payload 1 op-recvfrom net  ( addr n )
-  dup 0> if  dup datagram /udp-head +  rot 2 pick move  else  nip  then ;
+: recv-nb ( sock -- n )                         \ a datagram into members if one has come, else -3
+  /dgram 1 op-recvfrom net  dup 0> if           \ (moved in two parts: mbuf holds 1 KiB)
+    dup 1008 min >r  /udp-head r@ msg@ members r@ move
+    dup r@ > if  /udp-head r@ + over r@ - msg@  members r@ +  2 pick r@ - move  then
+    rdrop  then ;
 variable lsock                                  \ (not on the return stack: DO keeps its loop there)
 : lan-members ( -- a u )                        \ asked of the switch; a second for its answer
   0 udp-open  dup 0< abort" lan: no UDP socket"  lsock !
   s" members" switch-ip switch-port lsock @ udp-send drop
-  0  20 0 do  drop  members lsock @ recv-nb  dup -3 <> if leave then  50 ms  loop
+  0  20 0 do  drop  lsock @ recv-nb  dup -3 <> if leave then  50 ms  loop
   lsock @ sock-close
   dup 0> 0= abort" lan: no switch answered (not a switch's LAN)"
   members swap ;
