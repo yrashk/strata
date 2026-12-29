@@ -66,7 +66,7 @@ set -e
 BUILD=${BUILD:-build}
 ROM=${1:-$BUILD/bootrom.stx}
 DISK=${2:-$BUILD/disk.img}
-KIRA_CRC="1:02a2c7c8:6 2:114f571a:6 3:07647982:6 4:e2b9337b:6 5:eba2f954:6 6:83f9e54b:6 7:453116f1:6 8:18b38b18:80 9:c1331316:6 a:c7307550:6 b:c7307550:6 c:4cbe9c13:6 d:c1331316:6 e:c1331316:6 f:97cff4b9:6 g:97cff4b9:6"
+KIRA_CRC="1:d8d10e01:6 2:8856f79a:6 3:be0df9bb:6 4:63c395e3:6 5:2ebcc877:6 6:83f9e54b:6 7:bed1b4e1:6 8:de527d95:80 9:c1331316:6 a:c7307550:6 b:c7307550:6 c:b16f654f:6 d:c1331316:6 e:c1331316:6 f:05bfb293:6 g:05bfb293:6"
 T=$BUILD/test-kira
 mkdir -p $T
 W='\033[27;3;87~'                       # Alt+Shift+W
